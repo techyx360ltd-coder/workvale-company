@@ -110,6 +110,50 @@ export async function acceptInviteRequest(input: {
   return data as AcceptInviteSuccess;
 }
 
+async function publicAuthPost<T>(
+  path: string,
+  body: unknown,
+  fallback: string,
+): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  const data = (await response.json().catch(() => null)) as T | ApiErrorBody | null;
+
+  if (!response.ok) {
+    throw new Error(readErrorMessage(data as ApiErrorBody | null, fallback));
+  }
+
+  return data as T;
+}
+
+export function forgotPasswordRequest(email: string) {
+  return publicAuthPost<{ message: string }>(
+    "/auth/forgot-password",
+    { email },
+    "Unable to send the reset link. Try again shortly.",
+  );
+}
+
+export function verifyResetTokenRequest(token: string) {
+  return publicAuthPost<{ valid: true; email: string }>(
+    "/auth/reset-password/verify",
+    { token },
+    "This password reset link is invalid or has expired.",
+  );
+}
+
+export function resetPasswordRequest(token: string, password: string) {
+  return publicAuthPost<{ message: string }>(
+    "/auth/reset-password",
+    { token, password },
+    "Unable to reset your password. Request a new link.",
+  );
+}
+
 export function getCompanyToken() {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(COMPANY_TOKEN_KEY);
