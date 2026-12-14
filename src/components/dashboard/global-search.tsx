@@ -1,0 +1,336 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { SearchIcon } from "@/components/dashboard/nav-icons";
+import {
+  companyFooterLinks,
+  companyNavSections,
+} from "@/lib/company-nav";
+import { globalSearch, type GlobalSearchHit } from "@/lib/api";
+
+type PageHit = {
+  id: string;
+  type: "page";
+  title: string;
+  subtitle: string;
+  href: string;
+};
+
+type SearchRow = GlobalSearchHit | PageHit;
+
+const PAGE_SHORTCUTS: PageHit[] = [
+  ...companyNavSections.flatMap((section) => {
+    if (section.href) {
+      return [
+        {
+          id: `page-${section.id}`,
+          type: "page" as const,
+          title: section.label,
+          subtitle: "Go to page",
+          href: section.href,
+        },
+      ];
+    }
+    return section.items.map((item) => ({
+      id: `page-${item.href}`,
+      type: "page" as const,
+      title: item.label,
+      subtitle: section.label,
+      href: item.href,
+    }));
+  }),
+  ...companyFooterLinks.map((item) => ({
+    id: `page-${item.href}`,
+    type: "page" as const,
+    title: item.label,
+    subtitle: "Support",
+    href: item.href,
+  })),
+];
+
+function matchPages(q: string): PageHit[] {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return [];
+  return PAGE_SHORTCUTS.filter(
+    (page) =>
+      page.title.toLowerCase().includes(needle) ||
+      page.subtitle.toLowerCase().includes(needle),
+  ).slice(0, 6);
+}
+
+function typeLabel(type: SearchRow["type"]) {
+  switch (type) {
+    case "employee":
+      return "Employee";
+    case "client":
+      return "Client";
+    case "vacancy":
+      return "Vacancy";
+    case "page":
+      return "Page";
+  }
+}
+
+export function GlobalSearch() {
+  const router = useRouter();
+  const listId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [employees, setEmployees] = useState<GlobalSearchHit[]>([]);
+  const [clients, setClients] = useState<GlobalSearchHit[]>([]);
+  const [vacancies, setVacancies] = useState<GlobalSearchHit[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const pages = useMemo(() => matchPages(query), [query]);
+
+  const rows = useMemo<SearchRow[]>(() => {
+    return [...employees, ...clients, ...vacancies, ...pages];
+  }, [employees, clients, vacancies, pages]);
+
+  const grouped = useMemo(() => {
+    return [
+      { key: "employees", label: "Employees", items: employees },
+      { key: "clients", label: "Clients", items: clients },
+      { key: "vacancies", label: "Vacancies", items: vacancies },
+      { key: "pages", label: "Pages", items: pages },
+    ].filter((group) => group.items.length > 0);
+  }, [employees, clients, vacancies, pages]);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setActiveIndex(0);
+  }, []);
+
+  const goTo = useCallback(
+    (href: string) => {
+      close();
+      setQuery("");
+      router.push(href);
+    },
+    [close, router],
+  );
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const isMod = event.metaKey || event.ctrlKey;
+      if (isMod && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+        setOpen(true);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    function onPointerDown(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        close();
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [close]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setEmployees([]);
+      setClients([]);
+      setVacancies([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      setError(null);
+      void globalSearch(q)
+        .then((result) => {
+          if (cancelled) return;
+          setEmployees(result.employees);
+          setClients(result.clients);
+          setVacancies(result.vacancies);
+          setActiveIndex(0);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setEmployees([]);
+          setClients([]);
+          setVacancies([]);
+          setError(
+            err instanceof Error ? err.message : "Unable to search right now.",
+          );
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  function onInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+      inputRef.current?.blur();
+      return;
+    }
+
+    if (!open || rows.length === 0) return;
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((current) => (current + 1) % rows.length);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((current) => (current - 1 + rows.length) % rows.length);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const hit = rows[activeIndex];
+      if (hit) goTo(hit.href);
+    }
+  }
+
+  const showPanel = open && query.trim().length >= 1;
+  const showApiEmpty =
+    query.trim().length >= 2 &&
+    !loading &&
+    !error &&
+    employees.length === 0 &&
+    clients.length === 0 &&
+    vacancies.length === 0 &&
+    pages.length === 0;
+
+  let flatIndex = -1;
+
+  return (
+    <div ref={rootRef} className="relative w-full min-w-[220px] max-w-md flex-1">
+      <label className="relative block">
+        <span className="sr-only">Global search</span>
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+        <input
+          ref={inputRef}
+          type="search"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onInputKeyDown}
+          placeholder="Search employees, clients, payroll…"
+          role="combobox"
+          aria-expanded={showPanel}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          className="h-10 w-full rounded-xl border border-border bg-surface pr-14 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-medium text-muted">
+          ⌘ K
+        </span>
+      </label>
+
+      {showPanel ? (
+        <div
+          id={listId}
+          role="listbox"
+          className="absolute top-[calc(100%+8px)] right-0 left-0 z-50 overflow-hidden rounded-2xl border border-border bg-white shadow-[0_16px_40px_rgba(5,28,61,0.14)]"
+        >
+          {query.trim().length < 2 ? (
+            <p className="px-4 py-3 text-sm text-muted">
+              Type at least 2 characters to search people, clients, and pages.
+            </p>
+          ) : null}
+
+          {loading ? (
+            <p className="px-4 py-3 text-sm text-muted">Searching…</p>
+          ) : null}
+
+          {error ? (
+            <p className="px-4 py-3 text-sm text-danger">{error}</p>
+          ) : null}
+
+          {showApiEmpty ? (
+            <p className="px-4 py-3 text-sm text-muted">
+              No matches for “{query.trim()}”.
+            </p>
+          ) : null}
+
+          <div className="max-h-80 overflow-y-auto py-1">
+            {grouped.map((group) => (
+              <div key={group.key} className="py-1">
+                <p className="px-4 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+                  {group.label}
+                </p>
+                <ul>
+                  {group.items.map((item) => {
+                    flatIndex += 1;
+                    const index = flatIndex;
+                    const active = index === activeIndex;
+                    return (
+                      <li key={`${item.type}-${item.id}`} role="option" aria-selected={active}>
+                        <button
+                          type="button"
+                          onMouseEnter={() => setActiveIndex(index)}
+                          onClick={() => goTo(item.href)}
+                          className={`flex w-full items-start gap-3 px-4 py-2.5 text-left transition ${
+                            active ? "bg-primary-soft" : "hover:bg-surface"
+                          }`}
+                        >
+                          <span
+                            className={`mt-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                              active
+                                ? "bg-white text-primary"
+                                : "bg-surface text-muted"
+                            }`}
+                          >
+                            {typeLabel(item.type)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-navy">
+                              {item.title}
+                            </span>
+                            {item.subtitle ? (
+                              <span className="block truncate text-xs text-muted">
+                                {item.subtitle}
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
