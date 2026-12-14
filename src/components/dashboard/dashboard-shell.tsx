@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   createContext,
   useContext,
   useState,
@@ -33,7 +34,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       >
         <div className="flex min-h-screen bg-surface">
           <div className="sticky top-0 hidden h-screen shrink-0 overflow-hidden lg:block">
-            <Sidebar />
+            {/* Sidebar reads usePathname(); on dynamic routes ([id], [token])
+                that needs a Suspense boundary under cacheComponents. */}
+            <Suspense fallback={null}>
+              <Sidebar />
+            </Suspense>
           </div>
 
           {mobileOpen ? (
@@ -45,7 +50,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 onClick={() => setMobileOpen(false)}
               />
               <div className="relative h-full w-[260px] shadow-[0_20px_50px_rgba(5,28,61,0.2)]">
-                <Sidebar onNavigate={() => setMobileOpen(false)} />
+                <Suspense fallback={null}>
+                  <Sidebar onNavigate={() => setMobileOpen(false)} />
+                </Suspense>
               </div>
             </div>
           ) : null}
