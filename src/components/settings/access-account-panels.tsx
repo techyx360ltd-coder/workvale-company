@@ -42,27 +42,21 @@ export function RolesPermissionsPanel() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() =>
-              toast.info("Create Custom Role", "Custom role builder will open next.")
-            }
+            onClick={() => router.push("/roles-permissions?action=create-role")}
             className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
           >
             Create Custom Role
           </button>
           <button
             type="button"
-            onClick={() =>
-              toast.info("Assign Permissions", "Permission matrix will open next.")
-            }
+            onClick={() => router.push("/roles-permissions?tab=roles")}
             className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
           >
             Assign Permissions
           </button>
           <button
             type="button"
-            onClick={() =>
-              toast.info("Manage Staff Access", "Staff access assignment will open next.")
-            }
+            onClick={() => router.push("/roles-permissions?tab=staff")}
             className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
           >
             Manage Staff Access

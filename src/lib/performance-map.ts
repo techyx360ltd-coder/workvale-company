@@ -101,7 +101,28 @@ const CYCLE_LABEL: Record<ApiReviewCycleStatus, ReviewCycleStatus> = {
   closed: "Closed",
 };
 
-export function mapAppraisal(row: ApiAppraisal): AppraisalRecord {
+export type AppraisalView = AppraisalRecord & {
+  reviewerUserId: string | null;
+  /** Stored stage, never "overdue". */
+  stage: ApiAppraisalStatus;
+  canEdit: boolean;
+  canReassign: boolean;
+  allowedStatuses: ApiAppraisalStatus[];
+};
+
+export type GoalView = PerformanceGoal & {
+  ownerUserId: string | null;
+  canEdit: boolean;
+  canReassign: boolean;
+};
+
+export type CycleView = ReviewCycle & {
+  dueAt: string | null;
+  acceptsAppraisals: boolean;
+  nextStatuses: ApiReviewCycleStatus[];
+};
+
+export function mapAppraisal(row: ApiAppraisal): AppraisalView {
   return {
     ...row,
     type: TYPE_LABEL[row.type],
@@ -113,7 +134,7 @@ export function mapAppraisal(row: ApiAppraisal): AppraisalRecord {
   };
 }
 
-export function mapGoal(row: ApiPerformanceGoal): PerformanceGoal {
+export function mapGoal(row: ApiPerformanceGoal): GoalView {
   return {
     ...row,
     status: GOAL_LABEL[row.status],
@@ -121,12 +142,20 @@ export function mapGoal(row: ApiPerformanceGoal): PerformanceGoal {
   };
 }
 
-export function mapCycle(row: ApiReviewCycle): ReviewCycle {
+export function mapCycle(row: ApiReviewCycle): CycleView {
   return {
     ...row,
     type: TYPE_LABEL[row.type],
     status: CYCLE_LABEL[row.status],
   };
+}
+
+export function appraisalStatusLabel(value: ApiAppraisalStatus) {
+  return STATUS_LABEL[value];
+}
+
+export function cycleStatusLabel(value: ApiReviewCycleStatus) {
+  return CYCLE_LABEL[value];
 }
 
 export function toApiType(value: AppraisalType) {

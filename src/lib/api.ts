@@ -797,6 +797,137 @@ export async function listOrgUsers() {
   );
 }
 
+export type ApiCompanyPermission = {
+  id: string;
+  label: string;
+  description: string;
+  group: string;
+};
+
+export type ApiCompanyRole = {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  kind: "system" | "custom";
+  status: "active" | "inactive";
+  memberCount: number;
+  permissionIds: string[];
+  updatedAt: string;
+};
+
+export type ApiCompanyStaff = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  jobTitle: string | null;
+  roleId: string | null;
+  roleCode: string | null;
+  roleName: string;
+  status: "active" | "invited" | "suspended";
+  lastActive: string | null;
+  invitedAt: string;
+  pendingInviteId: string | null;
+  isSelf: boolean;
+};
+
+export async function getCompanyPermissionCatalog() {
+  return apiFetch<{
+    groups: { id: string; label: string }[];
+    items: ApiCompanyPermission[];
+  }>("/company/permissions", { method: "GET" }, "Unable to load permissions.");
+}
+
+export async function listCompanyRoles() {
+  return apiFetch<{
+    items: ApiCompanyRole[];
+    stats: {
+      total: number;
+      system: number;
+      custom: number;
+      active: number;
+      assigned: number;
+    };
+  }>("/company/roles", { method: "GET" }, "Unable to load roles.");
+}
+
+export async function createCompanyRole(payload: {
+  name: string;
+  description?: string;
+  permissionCodes: string[];
+}) {
+  return apiFetch<ApiCompanyRole>(
+    "/company/roles",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to create role.",
+  );
+}
+
+export async function updateCompanyRole(
+  id: string,
+  payload: {
+    name?: string;
+    description?: string;
+    status?: "active" | "inactive";
+    permissionCodes?: string[];
+  },
+) {
+  return apiFetch<ApiCompanyRole>(
+    `/company/roles/${id}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to update role.",
+  );
+}
+
+export async function deleteCompanyRole(id: string) {
+  return apiFetch<{ id: string; deleted: boolean }>(
+    `/company/roles/${id}`,
+    { method: "DELETE" },
+    "Unable to delete role.",
+  );
+}
+
+export async function listCompanyStaff() {
+  return apiFetch<{
+    items: ApiCompanyStaff[];
+    stats: { total: number; active: number; invited: number; suspended: number };
+  }>("/company/staff", { method: "GET" }, "Unable to load staff.");
+}
+
+export async function updateCompanyStaff(
+  id: string,
+  payload: { roleId?: string; status?: "active" | "disabled" },
+) {
+  return apiFetch<ApiCompanyStaff>(
+    `/company/staff/${id}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to update staff access.",
+  );
+}
+
+/** `role` is the role code (system or this company's custom role). */
+export async function inviteCompanyStaff(payload: {
+  email: string;
+  role: string;
+  firstName?: string;
+  lastName?: string;
+}) {
+  return apiFetch<{ id: string; email: string; role: string; status: string }>(
+    "/users/invites",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to send invite.",
+  );
+}
+
+export async function resendStaffInvite(inviteId: string) {
+  return apiFetch<{ id: string; email: string; status: string }>(
+    `/users/invites/${inviteId}/resend`,
+    { method: "POST" },
+    "Unable to resend invite.",
+  );
+}
+
 export type ApiChatMessage = {
   id: string;
   senderId: string;
@@ -1191,6 +1322,65 @@ export async function getLeaveSummary() {
     "/leave/summary",
     { method: "GET" },
     "Unable to load leave summary.",
+  );
+}
+
+export type ApiDashboardActivity = {
+  id: string;
+  activity: string;
+  subject: string;
+  status: "Completed" | "Pending";
+  href: string;
+  occurredAt: string;
+};
+
+export type ApiDashboardAttention = {
+  key: string;
+  text: string;
+  href: string;
+  count: number;
+};
+
+/** A section is null when the signed-in role cannot read that module. */
+export type ApiDashboardSummary = {
+  generatedAt: string;
+  date: string;
+  workforce: {
+    total: number;
+    outsourced: number;
+    internal: number;
+    deployed: number | null;
+    undeployed: number | null;
+    onLeave: number | null;
+  } | null;
+  clients: { total: number; active: number } | null;
+  leave: { pending: number } | null;
+  attendance: {
+    present: number;
+    absent: number;
+    late: number;
+    onLeave: number;
+    submitted: number;
+    notSubmitted: number;
+  } | null;
+  recruitment: {
+    openVacancies: number;
+    totalApplicants: number;
+    shortlisted: number;
+    interviews: number;
+    selected: number;
+  } | null;
+  attention: ApiDashboardAttention[];
+  activity: ApiDashboardActivity[];
+  /** Always null until payroll / invoicing exist. */
+  finance: null;
+};
+
+export async function getDashboardSummary() {
+  return apiFetch<ApiDashboardSummary>(
+    "/dashboard/summary",
+    { method: "GET" },
+    "Unable to load dashboard.",
   );
 }
 
@@ -1893,15 +2083,22 @@ export type ApiAppraisal = {
   cycleName: string;
   type: ApiAppraisalType;
   status: ApiAppraisalStatus;
+  /** Stored stage (never overdue). */
+  stage: ApiAppraisalStatus;
   overallScore: number | null;
   recommendation: ApiAppraisalRecommendation;
   reviewer: string;
+  reviewerUserId: string | null;
   dueAt: string | null;
   dueLabel: string;
   submittedAt: string | null;
   submittedLabel: string | null;
   summary: string;
   competencies: ApiAppraisalCompetency[];
+  canEdit: boolean;
+  canReassign: boolean;
+  /** Stages the signed-in user may move this appraisal to (includes current). */
+  allowedStatuses: ApiAppraisalStatus[];
 };
 
 export type ApiPerformanceGoal = {
@@ -1919,6 +2116,9 @@ export type ApiPerformanceGoal = {
   dueAt: string | null;
   dueLabel: string;
   owner: string;
+  ownerUserId: string | null;
+  canEdit: boolean;
+  canReassign: boolean;
 };
 
 export type ApiReviewCycle = {
@@ -1935,6 +2135,8 @@ export type ApiReviewCycle = {
   template: string;
   expectedCount: number;
   completedCount: number;
+  acceptsAppraisals: boolean;
+  nextStatuses: ApiReviewCycleStatus[];
 };
 
 export type ApiPerformanceSummary = {
@@ -1986,11 +2188,53 @@ export async function listAppraisals() {
   );
 }
 
+export type ApiPerformanceMember = {
+  id: string;
+  name: string;
+  email: string;
+  jobTitle: string | null;
+};
+
+/** Active company members who can review performance or own goals (HR only). */
+export async function listPerformanceReviewers() {
+  return apiFetch<{ items: ApiPerformanceMember[] }>(
+    "/performance/reviewers",
+    { method: "GET" },
+    "Unable to load reviewers.",
+  );
+}
+
+export async function updateReviewCycle(
+  id: string,
+  payload: { status: ApiReviewCycleStatus },
+) {
+  return apiFetch<ApiReviewCycle>(
+    `/performance/cycles/${id}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to update review cycle.",
+  );
+}
+
+export type ApiCycleReminderResult = {
+  pending: number;
+  reviewers: number;
+  notified: number;
+  skippedRecent: number;
+  withoutReviewer: number;
+};
+
+export async function sendReviewCycleReminders(id: string) {
+  return apiFetch<ApiCycleReminderResult>(
+    `/performance/cycles/${id}/reminders`,
+    { method: "POST" },
+    "Unable to send reminders.",
+  );
+}
+
 export async function createAppraisal(payload: {
   employeeId: string;
   cycleId: string;
-  type: ApiAppraisalType;
-  reviewer: string;
+  reviewerUserId: string;
   dueAt?: string;
   summary?: string;
 }) {
@@ -2007,7 +2251,8 @@ export async function updateAppraisal(
     status?: ApiAppraisalStatus;
     overallScore?: number | null;
     recommendation?: ApiAppraisalRecommendation;
-    reviewer?: string;
+    reviewerUserId?: string;
+    dueAt?: string | null;
     summary?: string;
     competencies?: ApiAppraisalCompetency[];
   },
@@ -2031,7 +2276,7 @@ export async function createPerformanceGoal(payload: {
   employeeId: string;
   title: string;
   description?: string;
-  owner: string;
+  ownerUserId: string;
   dueAt?: string;
   progress?: number;
   status?: ApiGoalStatus;

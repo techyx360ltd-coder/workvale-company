@@ -124,7 +124,7 @@ export function GlobalSearch() {
   );
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
       const isMod = event.metaKey || event.ctrlKey;
       if (isMod && event.key.toLowerCase() === "k") {
         event.preventDefault();

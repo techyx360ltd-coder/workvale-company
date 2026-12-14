@@ -19,14 +19,18 @@ import {
   getPerformanceSummary,
   listAppraisals,
   listEmployees,
-  listOrgUsers,
   listPerformanceGoals,
+  listPerformanceReviewers,
   listReviewCycles,
+  sendReviewCycleReminders,
   updateAppraisal,
   updatePerformanceGoal,
+  updateReviewCycle,
+  type ApiAppraisalStatus,
   type ApiEmployeeListItem,
-  type ApiOrgUser,
+  type ApiPerformanceMember,
   type ApiPerformanceSummary,
+  type ApiReviewCycleStatus,
 } from "@/lib/api";
 import {
   appraisalStatusOptions,
@@ -35,22 +39,24 @@ import {
   performanceTabs,
   reviewCycleStatusOptions,
   type AppraisalRecommendation,
-  type AppraisalRecord,
   type AppraisalStatus,
   type AppraisalType,
   type GoalStatus,
-  type PerformanceGoal,
   type PerformanceTab,
-  type ReviewCycle,
   type ReviewCycleStatus,
 } from "@/lib/demo-performance";
 import {
+  appraisalStatusLabel,
+  cycleStatusLabel,
   mapAppraisal,
   mapCycle,
   mapGoal,
   toApiGoalStatus,
   toApiRecommendation,
   toApiType,
+  type AppraisalView,
+  type CycleView,
+  type GoalView,
 } from "@/lib/performance-map";
 import { toast } from "@/lib/toast";
 
@@ -143,13 +149,17 @@ export function PerformanceAppraisalsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [detailAppraisal, setDetailAppraisal] =
-    useState<AppraisalRecord | null>(null);
-  const [detailGoal, setDetailGoal] = useState<PerformanceGoal | null>(null);
-  const [detailCycle, setDetailCycle] = useState<ReviewCycle | null>(null);
-  const [appraisals, setAppraisals] = useState<AppraisalRecord[]>([]);
-  const [goals, setGoals] = useState<PerformanceGoal[]>([]);
-  const [cycles, setCycles] = useState<ReviewCycle[]>([]);
+    useState<AppraisalView | null>(null);
+  const [detailGoal, setDetailGoal] = useState<GoalView | null>(null);
+  const [detailCycle, setDetailCycle] = useState<CycleView | null>(null);
+  const [appraisals, setAppraisals] = useState<AppraisalView[]>([]);
+  const [goals, setGoals] = useState<GoalView[]>([]);
+  const [cycles, setCycles] = useState<CycleView[]>([]);
   const [employees, setEmployees] = useState<ApiEmployeeListItem[]>([]);
+  // Eligible reviewers/owners. Only HR-level users can load this list, so a
+  // successful response also tells us the user may create cycles, goals and appraisals.
+  const [members, setMembers] = useState<ApiPerformanceMember[]>([]);
+  const [canManage, setCanManage] = useState(false);
   const [stats, setStats] = useState<ApiPerformanceSummary>({
     inReview: 0,
     overdue: 0,
@@ -181,8 +191,17 @@ export function PerformanceAppraisalsPage() {
       setLoading(true);
       try {
         await refresh();
-        const staff = await listEmployees().catch(() => [] as ApiEmployeeListItem[]);
-        if (!cancelled) setEmployees(staff);
+        const [staff, eligible] = await Promise.all([
+          listEmployees({ status: "active" })
+            .then((rows) => rows.filter((row) => row.category !== "candidate"))
+            .catch(() => [] as ApiEmployeeListItem[]),
+          listPerformanceReviewers().catch(() => null),
+        ]);
+        if (!cancelled) {
+          setEmployees(staff);
+          setMembers(eligible?.items ?? []);
+          setCanManage(eligible !== null);
+        }
       } catch (error) {
         if (!cancelled) {
           toast.error(
@@ -303,7 +322,7 @@ export function PerformanceAppraisalsPage() {
     pageSize,
   ]);
 
-  function exportCsv(rows: AppraisalRecord[]) {
+  function exportCsv(rows: AppraisalView[]) {
     const header = [
       "Reference",
       "Employee",
@@ -343,7 +362,7 @@ export function PerformanceAppraisalsPage() {
     URL.revokeObjectURL(url);
   }
 
-  function appraisalActions(row: AppraisalRecord): RowActionItem[] {
+  function appraisalActions(row: AppraisalView): RowActionItem[] {
     return [
       {
         label: "View details",
@@ -356,13 +375,17 @@ export function PerformanceAppraisalsPage() {
             `/employees?employee=${encodeURIComponent(row.employeeNumber)}`,
           ),
       },
-      {
-        label: "Calibrate rating",
-        onClick: () => {
-          setDetailAppraisal(row);
-          setCompose("calibrate");
-        },
-      },
+      ...(row.canEdit
+        ? [
+            {
+              label: "Review & calibrate",
+              onClick: () => {
+                setDetailAppraisal(row);
+                setCompose("calibrate");
+              },
+            },
+          ]
+        : []),
       {
         label: "Open in Messages",
         separatorBefore: true,
@@ -371,7 +394,7 @@ export function PerformanceAppraisalsPage() {
     ];
   }
 
-  function goalActions(row: PerformanceGoal): RowActionItem[] {
+  function goalActions(row: GoalView): RowActionItem[] {
     return [
       { label: "View details", onClick: () => setDetailGoal(row) },
       {
@@ -381,17 +404,41 @@ export function PerformanceAppraisalsPage() {
             `/employees?employee=${encodeURIComponent(row.employeeNumber)}`,
           ),
       },
-      {
-        label: "Update progress",
-        onClick: () => {
-          setDetailGoal(row);
-          setCompose("goal-progress");
-        },
-      },
+      ...(row.canEdit
+        ? [
+            {
+              label: "Update progress",
+              onClick: () => {
+                setDetailGoal(row);
+                setCompose("goal-progress");
+              },
+            },
+          ]
+        : []),
     ];
   }
 
-  function cycleActions(row: ReviewCycle): RowActionItem[] {
+  async function changeCycleStatus(row: CycleView, status: ApiReviewCycleStatus) {
+    try {
+      await updateReviewCycle(row.id, { status });
+      toast.success("Cycle updated", `${row.name} is now ${cycleStatusLabel(status)}.`);
+      await refresh();
+    } catch (error) {
+      toast.error(
+        "Unable to update cycle",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  const CYCLE_ACTION_LABEL: Record<ApiReviewCycleStatus, string> = {
+    draft: "Move to draft",
+    active: "Activate cycle",
+    closing: "Start closing",
+    closed: "Close cycle",
+  };
+
+  function cycleActions(row: CycleView): RowActionItem[] {
     return [
       { label: "View details", onClick: () => setDetailCycle(row) },
       {
@@ -401,15 +448,50 @@ export function PerformanceAppraisalsPage() {
           setCycleFilter(row.id);
         },
       },
-      {
-        label: "Send reminders",
-        onClick: () =>
-          toast.success(
-            "Reminders noted",
-            `Follow up outstanding reviewers in ${row.name} from Messages.`,
-          ),
-      },
+      ...row.nextStatuses.map((status) => ({
+        label:
+          status === "active" && row.status === "Closing"
+            ? "Reopen cycle"
+            : CYCLE_ACTION_LABEL[status],
+        separatorBefore: status === row.nextStatuses[0],
+        onClick: () => void changeCycleStatus(row, status),
+      })),
+      ...(canManage && row.status !== "Closed"
+        ? [
+            {
+              label: "Send reminders",
+              onClick: () => void sendReminders(row),
+            },
+          ]
+        : []),
     ];
+  }
+
+  async function sendReminders(row: CycleView) {
+    try {
+      const result = await sendReviewCycleReminders(row.id);
+      if (result.pending === 0) {
+        toast.success("Nothing to chase", `Every appraisal in ${row.name} is completed.`);
+        return;
+      }
+      const parts = [
+        result.notified > 0
+          ? `${result.notified} reviewer${result.notified === 1 ? "" : "s"} reminded`
+          : "No new reminders sent",
+      ];
+      if (result.skippedRecent > 0) {
+        parts.push(`${result.skippedRecent} already reminded in the last 24h`);
+      }
+      if (result.withoutReviewer > 0) {
+        parts.push(`${result.withoutReviewer} appraisal(s) have no linked reviewer`);
+      }
+      toast.success("Reminders sent", `${parts.join(" · ")}.`);
+    } catch (error) {
+      toast.error(
+        "Unable to send reminders",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
   return (
@@ -430,27 +512,31 @@ export function PerformanceAppraisalsPage() {
             </p>
           </div>
           <div className="flex shrink-0 flex-nowrap items-center gap-2 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setCompose("cycle")}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              New cycle
-            </button>
-            <button
-              type="button"
-              onClick={() => setCompose("goal")}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              New goal
-            </button>
-            <button
-              type="button"
-              onClick={() => setCompose("appraisal")}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              New appraisal
-            </button>
+            {canManage ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCompose("cycle")}
+                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+                >
+                  New cycle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompose("goal")}
+                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+                >
+                  New goal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompose("appraisal")}
+                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+                >
+                  New appraisal
+                </button>
+              </>
+            ) : null}
             <button
               type="button"
               onClick={() => exportCsv(filteredAppraisals)}
@@ -683,7 +769,8 @@ export function PerformanceAppraisalsPage() {
       {compose === "appraisal" ? (
         <CreateAppraisalModal
           employees={employees}
-          cycles={cycles}
+          members={members}
+          cycles={cycles.filter((cycle) => cycle.acceptsAppraisals)}
           onClose={() => setCompose(null)}
           onCreated={async () => {
             setCompose(null);
@@ -694,6 +781,7 @@ export function PerformanceAppraisalsPage() {
       {compose === "goal" ? (
         <CreateGoalModal
           employees={employees}
+          members={members}
           onClose={() => setCompose(null)}
           onCreated={async () => {
             setCompose(null);
@@ -713,6 +801,7 @@ export function PerformanceAppraisalsPage() {
       {compose === "calibrate" && detailAppraisal ? (
         <CalibrateAppraisalModal
           record={detailAppraisal}
+          members={members}
           onClose={() => setCompose(null)}
           onSaved={async (updated) => {
             setCompose(null);
@@ -781,10 +870,10 @@ function AppraisalTable({
   actions,
   onSelect,
 }: {
-  rows: AppraisalRecord[];
+  rows: AppraisalView[];
   empty: boolean;
-  actions: (row: AppraisalRecord) => RowActionItem[];
-  onSelect: (row: AppraisalRecord) => void;
+  actions: (row: AppraisalView) => RowActionItem[];
+  onSelect: (row: AppraisalView) => void;
 }) {
   if (empty) {
     return <EmptyList message="No appraisals match your filters." />;
@@ -861,10 +950,10 @@ function GoalTable({
   actions,
   onSelect,
 }: {
-  rows: PerformanceGoal[];
+  rows: GoalView[];
   empty: boolean;
-  actions: (row: PerformanceGoal) => RowActionItem[];
-  onSelect: (row: PerformanceGoal) => void;
+  actions: (row: GoalView) => RowActionItem[];
+  onSelect: (row: GoalView) => void;
 }) {
   if (empty) {
     return <EmptyList message="No goals match your filters." />;
@@ -937,10 +1026,10 @@ function CycleTable({
   actions,
   onSelect,
 }: {
-  rows: ReviewCycle[];
+  rows: CycleView[];
   empty: boolean;
-  actions: (row: ReviewCycle) => RowActionItem[];
-  onSelect: (row: ReviewCycle) => void;
+  actions: (row: CycleView) => RowActionItem[];
+  onSelect: (row: CycleView) => void;
 }) {
   if (empty) {
     return <EmptyList message="No review cycles match your filters." />;
@@ -1072,7 +1161,7 @@ function AppraisalDetailModal({
   onClose,
   onCalibrate,
 }: {
-  record: AppraisalRecord;
+  record: AppraisalView;
   onClose: () => void;
   onCalibrate: () => void;
 }) {
@@ -1144,15 +1233,17 @@ function AppraisalDetailModal({
         </ul>
       </div>
 
-      <div className="mt-6 flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={onCalibrate}
-          className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-        >
-          Calibrate rating
-        </button>
-      </div>
+      {record.canEdit ? (
+        <div className="mt-6 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onCalibrate}
+            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+          >
+            Review & calibrate
+          </button>
+        </div>
+      ) : null}
     </ModalShell>
   );
 }
@@ -1162,7 +1253,7 @@ function GoalDetailModal({
   onClose,
   onUpdateProgress,
 }: {
-  record: PerformanceGoal;
+  record: GoalView;
   onClose: () => void;
   onUpdateProgress: () => void;
 }) {
@@ -1204,13 +1295,15 @@ function GoalDetailModal({
         <DetailTile label="Description" value={record.description} multiline />
       </dl>
 
-      <button
-        type="button"
-        onClick={onUpdateProgress}
-        className="mt-6 w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        Update progress
-      </button>
+      {record.canEdit ? (
+        <button
+          type="button"
+          onClick={onUpdateProgress}
+          className="mt-6 w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+        >
+          Update progress
+        </button>
+      ) : null}
     </ModalShell>
   );
 }
@@ -1220,7 +1313,7 @@ function CycleDetailModal({
   onClose,
   onOpenAppraisals,
 }: {
-  record: ReviewCycle;
+  record: CycleView;
   onClose: () => void;
   onOpenAppraisals: () => void;
 }) {
@@ -1297,48 +1390,61 @@ function fieldClass() {
   return "mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
 }
 
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function CreateAppraisalModal({
   employees,
+  members,
   cycles,
   onClose,
   onCreated,
 }: {
   employees: ApiEmployeeListItem[];
-  cycles: ReviewCycle[];
+  members: ApiPerformanceMember[];
+  cycles: CycleView[];
   onClose: () => void;
   onCreated: () => Promise<void>;
 }) {
   const [employeeId, setEmployeeId] = useState(employees[0]?.id ?? "");
   const [cycleId, setCycleId] = useState(cycles[0]?.id ?? "");
-  const [type, setType] = useState<AppraisalType>("Annual");
-  const [reviewers, setReviewers] = useState<ApiOrgUser[]>([]);
   const [reviewerId, setReviewerId] = useState("");
   const [dueAt, setDueAt] = useState("");
   const [summary, setSummary] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    void listOrgUsers()
-      .then((rows) => {
-        const active = rows.filter((row) => row.status === "active");
-        setReviewers(active);
-        setReviewerId((prev) => prev || active[0]?.id || "");
-      })
-      .catch(() => {
-        setReviewers([]);
-        toast.error("Unable to load reviewers", "Company members could not be loaded.");
-      });
-  }, []);
+  const employee = employees.find((row) => row.id === employeeId);
+  const cycle = cycles.find((row) => row.id === cycleId);
+  // An employee can never review their own appraisal.
+  const reviewerOptions = useMemo(
+    () =>
+      members.filter(
+        (member) =>
+          !employee?.email ||
+          member.email.toLowerCase() !== employee.email.toLowerCase(),
+      ),
+    [members, employee],
+  );
+  const reviewer = reviewerOptions.find((row) => row.id === reviewerId);
 
-  function reviewerLabel(user: ApiOrgUser) {
-    const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
-    return name || user.email;
-  }
+  useEffect(() => {
+    if (!reviewerOptions.some((row) => row.id === reviewerId)) {
+      setReviewerId(reviewerOptions[0]?.id ?? "");
+    }
+  }, [reviewerOptions, reviewerId]);
 
   async function submit() {
-    const selected = reviewers.find((row) => row.id === reviewerId);
-    if (!employeeId || !cycleId || !selected) {
+    if (!employeeId || !cycleId || !reviewer) {
       toast.error("Missing fields", "Choose an employee, cycle, and reviewer.");
+      return;
+    }
+    if (dueAt && dueAt < todayIso()) {
+      toast.error("Invalid due date", "The due date cannot be in the past.");
+      return;
+    }
+    if (dueAt && cycle?.dueAt && dueAt > cycle.dueAt.slice(0, 10)) {
+      toast.error("Invalid due date", `It cannot be later than the cycle due date (${cycle.dueLabel}).`);
       return;
     }
     setSaving(true);
@@ -1346,8 +1452,7 @@ function CreateAppraisalModal({
       await createAppraisal({
         employeeId,
         cycleId,
-        type: toApiType(type),
-        reviewer: reviewerLabel(selected),
+        reviewerUserId: reviewer.id,
         dueAt: dueAt || undefined,
         summary: summary.trim() || undefined,
       });
@@ -1366,7 +1471,7 @@ function CreateAppraisalModal({
   return (
     <ModalShell
       title="New appraisal"
-      subtitle="Create a review packet for an employee in a cycle."
+      subtitle="Create a review packet for an active employee in an open cycle."
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1378,11 +1483,11 @@ function CreateAppraisalModal({
             onChange={(event) => setEmployeeId(event.target.value)}
           >
             {employees.length === 0 ? (
-              <option value="">No employees available</option>
+              <option value="">No active employees available</option>
             ) : null}
-            {employees.map((employee) => (
-              <option key={employee.id} value={employee.id}>
-                {employee.firstName} {employee.lastName} · {employee.employeeNumber}
+            {employees.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.firstName} {row.lastName} · {row.employeeNumber}
               </option>
             ))}
           </select>
@@ -1395,28 +1500,20 @@ function CreateAppraisalModal({
             onChange={(event) => setCycleId(event.target.value)}
           >
             {cycles.length === 0 ? (
-              <option value="">No cycles available</option>
+              <option value="">No open review cycles</option>
             ) : null}
-            {cycles.map((cycle) => (
-              <option key={cycle.id} value={cycle.id}>
-                {cycle.name}
+            {cycles.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
               </option>
             ))}
           </select>
-        </label>
-        <label className="block text-sm font-medium text-navy">
-          Type
-          <select
-            className={fieldClass()}
-            value={type}
-            onChange={(event) => setType(event.target.value as AppraisalType)}
-          >
-            {appraisalTypeOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+          {cycle ? (
+            <span className="mt-1 block text-xs font-normal text-muted">
+              Appraisal type follows the cycle: {cycle.type}
+              {cycle.dueAt ? ` · cycle due ${cycle.dueLabel}` : ""}
+            </span>
+          ) : null}
         </label>
         <label className="block text-sm font-medium text-navy">
           Reviewer
@@ -1425,12 +1522,13 @@ function CreateAppraisalModal({
             value={reviewerId}
             onChange={(event) => setReviewerId(event.target.value)}
           >
-            {reviewers.length === 0 ? (
-              <option value="">Select reviewer</option>
+            {reviewerOptions.length === 0 ? (
+              <option value="">No eligible reviewers</option>
             ) : null}
-            {reviewers.map((user) => (
-              <option key={user.id} value={user.id}>
-                {reviewerLabel(user)}
+            {reviewerOptions.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.name}
+                {member.jobTitle ? ` · ${member.jobTitle}` : ""}
               </option>
             ))}
           </select>
@@ -1441,8 +1539,13 @@ function CreateAppraisalModal({
             type="date"
             className={fieldClass()}
             value={dueAt}
+            min={todayIso()}
+            max={cycle?.dueAt ? cycle.dueAt.slice(0, 10) : undefined}
             onChange={(event) => setDueAt(event.target.value)}
           />
+          <span className="mt-1 block text-xs font-normal text-muted">
+            Leave empty to use the cycle due date.
+          </span>
         </label>
         <label className="block text-sm font-medium text-navy">
           Summary
@@ -1458,7 +1561,7 @@ function CreateAppraisalModal({
             saving ||
             employees.length === 0 ||
             cycles.length === 0 ||
-            reviewers.length === 0
+            !reviewer
           }
           onClick={() => void submit()}
           className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
@@ -1472,23 +1575,29 @@ function CreateAppraisalModal({
 
 function CreateGoalModal({
   employees,
+  members,
   onClose,
   onCreated,
 }: {
   employees: ApiEmployeeListItem[];
+  members: ApiPerformanceMember[];
   onClose: () => void;
   onCreated: () => Promise<void>;
 }) {
   const [employeeId, setEmployeeId] = useState(employees[0]?.id ?? "");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [owner, setOwner] = useState("");
+  const [ownerId, setOwnerId] = useState(members[0]?.id ?? "");
   const [dueAt, setDueAt] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function submit() {
-    if (!employeeId || !title.trim() || !owner.trim()) {
+    if (!employeeId || !title.trim() || !ownerId) {
       toast.error("Missing fields", "Employee, title, and owner are required.");
+      return;
+    }
+    if (dueAt && dueAt < todayIso()) {
+      toast.error("Invalid due date", "The due date cannot be in the past.");
       return;
     }
     setSaving(true);
@@ -1497,7 +1606,7 @@ function CreateGoalModal({
         employeeId,
         title: title.trim(),
         description: description.trim() || undefined,
-        owner: owner.trim(),
+        ownerUserId: ownerId,
         dueAt: dueAt || undefined,
       });
       toast.success("Goal created", "It now appears in the Goals tab.");
@@ -1513,7 +1622,7 @@ function CreateGoalModal({
   }
 
   return (
-    <ModalShell title="New goal" subtitle="Assign a measurable goal to an employee." onClose={onClose}>
+    <ModalShell title="New goal" subtitle="Assign a measurable goal to an active employee." onClose={onClose}>
       <div className="space-y-3">
         <label className="block text-sm font-medium text-navy">
           Employee
@@ -1522,6 +1631,9 @@ function CreateGoalModal({
             value={employeeId}
             onChange={(event) => setEmployeeId(event.target.value)}
           >
+            {employees.length === 0 ? (
+              <option value="">No active employees available</option>
+            ) : null}
             {employees.map((employee) => (
               <option key={employee.id} value={employee.id}>
                 {employee.firstName} {employee.lastName}
@@ -1535,11 +1647,31 @@ function CreateGoalModal({
         </label>
         <label className="block text-sm font-medium text-navy">
           Owner
-          <input className={fieldClass()} value={owner} onChange={(event) => setOwner(event.target.value)} />
+          <select
+            className={fieldClass()}
+            value={ownerId}
+            onChange={(event) => setOwnerId(event.target.value)}
+          >
+            {members.length === 0 ? (
+              <option value="">No eligible owners</option>
+            ) : null}
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.name}
+                {member.jobTitle ? ` · ${member.jobTitle}` : ""}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="block text-sm font-medium text-navy">
           Due date
-          <input type="date" className={fieldClass()} value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
+          <input
+            type="date"
+            className={fieldClass()}
+            value={dueAt}
+            min={todayIso()}
+            onChange={(event) => setDueAt(event.target.value)}
+          />
         </label>
         <label className="block text-sm font-medium text-navy">
           Description
@@ -1551,7 +1683,7 @@ function CreateGoalModal({
         </label>
         <button
           type="button"
-          disabled={saving || employees.length === 0}
+          disabled={saving || employees.length === 0 || members.length === 0}
           onClick={() => void submit()}
           className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
         >
@@ -1581,6 +1713,18 @@ function CreateCycleModal({
   async function submit() {
     if (!name.trim()) {
       toast.error("Missing name", "Give the cycle a name.");
+      return;
+    }
+    if (periodStart && periodEnd && periodEnd < periodStart) {
+      toast.error("Invalid period", "Period end cannot be before period start.");
+      return;
+    }
+    if (dueAt && periodStart && dueAt < periodStart) {
+      toast.error("Invalid due date", "Due date cannot be before the period starts.");
+      return;
+    }
+    if (dueAt && dueAt < todayIso()) {
+      toast.error("Invalid due date", "Due date cannot be in the past.");
       return;
     }
     setSaving(true);
@@ -1629,12 +1773,18 @@ function CreateCycleModal({
           </label>
           <label className="block text-sm font-medium text-navy">
             Period end
-            <input type="date" className={fieldClass()} value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
+            <input type="date" className={fieldClass()} value={periodEnd} min={periodStart || undefined} onChange={(event) => setPeriodEnd(event.target.value)} />
           </label>
         </div>
         <label className="block text-sm font-medium text-navy">
           Due date
-          <input type="date" className={fieldClass()} value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
+          <input
+            type="date"
+            className={fieldClass()}
+            value={dueAt}
+            min={periodStart > todayIso() ? periodStart : todayIso()}
+            onChange={(event) => setDueAt(event.target.value)}
+          />
         </label>
         <label className="block text-sm font-medium text-navy">
           Population
@@ -1659,34 +1809,68 @@ function CreateCycleModal({
 
 function CalibrateAppraisalModal({
   record,
+  members,
   onClose,
   onSaved,
 }: {
-  record: AppraisalRecord;
+  record: AppraisalView;
+  members: ApiPerformanceMember[];
   onClose: () => void;
-  onSaved: (updated: AppraisalRecord) => Promise<void>;
+  onSaved: (updated: AppraisalView) => Promise<void>;
 }) {
-  const [score, setScore] = useState(String(record.overallScore ?? ""));
+  const [stage, setStage] = useState<ApiAppraisalStatus>(record.stage);
+  const [score, setScore] = useState(
+    record.overallScore == null ? "" : String(record.overallScore),
+  );
   const [recommendation, setRecommendation] = useState<AppraisalRecommendation>(
     record.recommendation,
   );
   const [summary, setSummary] = useState(record.summary);
+  const [reviewerId, setReviewerId] = useState(record.reviewerUserId ?? "");
   const [saving, setSaving] = useState(false);
+
+  // Completed appraisals are locked until HR reopens them.
+  const locked = record.stage === "completed" && stage === "completed";
+  const completing = stage === "completed" && record.stage !== "completed";
 
   async function submit() {
     const overallScore = score.trim() === "" ? null : Number(score);
-    if (overallScore != null && Number.isNaN(overallScore)) {
-      toast.error("Invalid score", "Enter a number between 0 and 5.");
+    if (
+      overallScore != null &&
+      (Number.isNaN(overallScore) || overallScore < 0 || overallScore > 5)
+    ) {
+      toast.error("Invalid score", "Enter a rating between 0 and 5.");
       return;
     }
+    if (completing) {
+      if (overallScore == null || overallScore <= 0) {
+        toast.error("Rating required", "Set an overall rating above 0 before completing.");
+        return;
+      }
+      if (recommendation === "Pending") {
+        toast.error("Recommendation required", "Choose a recommendation before completing.");
+        return;
+      }
+    }
+
+    const payload: Parameters<typeof updateAppraisal>[1] = {};
+    if (stage !== record.stage) payload.status = stage;
+    if (!locked) {
+      payload.overallScore = overallScore;
+      payload.recommendation = toApiRecommendation(recommendation);
+      payload.summary = summary;
+    }
+    if (
+      record.canReassign &&
+      reviewerId &&
+      reviewerId !== (record.reviewerUserId ?? "")
+    ) {
+      payload.reviewerUserId = reviewerId;
+    }
+
     setSaving(true);
     try {
-      const updated = await updateAppraisal(record.id, {
-        overallScore,
-        recommendation: toApiRecommendation(recommendation),
-        summary,
-        status: overallScore != null ? "completed" : "hr_calibration",
-      });
+      const updated = await updateAppraisal(record.id, payload);
       toast.success("Appraisal updated", `${record.reference} has been saved.`);
       await onSaved(mapAppraisal(updated));
     } catch (error) {
@@ -1699,18 +1883,65 @@ function CalibrateAppraisalModal({
     }
   }
 
+  const stages: ApiAppraisalStatus[] =
+    record.allowedStatuses.length > 0 ? record.allowedStatuses : [record.stage];
+
   return (
     <ModalShell
-      title={`Calibrate ${record.reference}`}
+      title={`Review ${record.reference}`}
       subtitle={record.employeeName}
       onClose={onClose}
     >
       <div className="space-y-3">
         <label className="block text-sm font-medium text-navy">
+          Stage
+          <select
+            className={fieldClass()}
+            value={stage}
+            onChange={(event) => setStage(event.target.value as ApiAppraisalStatus)}
+          >
+            {stages.map((option) => (
+              <option key={option} value={option}>
+                {appraisalStatusLabel(option)}
+              </option>
+            ))}
+          </select>
+          {locked ? (
+            <span className="mt-1 block text-xs font-normal text-muted">
+              This appraisal is completed and locked. Choose HR calibration to reopen it.
+            </span>
+          ) : null}
+        </label>
+        {record.canReassign ? (
+          <label className="block text-sm font-medium text-navy">
+            Reviewer
+            <select
+              className={fieldClass()}
+              value={reviewerId}
+              disabled={locked}
+              onChange={(event) => setReviewerId(event.target.value)}
+            >
+              {!record.reviewerUserId ? (
+                <option value="">{record.reviewer} (unlinked)</option>
+              ) : null}
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="block text-sm font-medium text-navy">
           Overall rating (0–5)
           <input
+            type="number"
+            min={0}
+            max={5}
+            step={0.1}
             className={fieldClass()}
             value={score}
+            disabled={locked}
             onChange={(event) => setScore(event.target.value)}
           />
         </label>
@@ -1719,6 +1950,7 @@ function CalibrateAppraisalModal({
           <select
             className={fieldClass()}
             value={recommendation}
+            disabled={locked}
             onChange={(event) =>
               setRecommendation(event.target.value as AppraisalRecommendation)
             }
@@ -1744,16 +1976,17 @@ function CalibrateAppraisalModal({
           <textarea
             className="mt-1 min-h-[80px] w-full rounded-xl border border-border px-3 py-2 text-sm text-navy"
             value={summary}
+            disabled={locked}
             onChange={(event) => setSummary(event.target.value)}
           />
         </label>
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || (locked && stage === record.stage)}
           onClick={() => void submit()}
           className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
         >
-          Save calibration
+          {completing ? "Save & complete" : "Save"}
         </button>
       </div>
     </ModalShell>
@@ -1765,9 +1998,9 @@ function UpdateGoalProgressModal({
   onClose,
   onSaved,
 }: {
-  record: PerformanceGoal;
+  record: GoalView;
   onClose: () => void;
-  onSaved: (updated: PerformanceGoal) => Promise<void>;
+  onSaved: (updated: GoalView) => Promise<void>;
 }) {
   const [progress, setProgress] = useState(String(record.progress));
   const [status, setStatus] = useState<GoalStatus>(record.status);
@@ -1775,16 +2008,17 @@ function UpdateGoalProgressModal({
 
   async function submit() {
     const value = Number(progress);
-    if (Number.isNaN(value) || value < 0 || value > 100) {
-      toast.error("Invalid progress", "Enter a number from 0 to 100.");
+    if (!Number.isInteger(value) || value < 0 || value > 100) {
+      toast.error("Invalid progress", "Enter a whole number from 0 to 100.");
       return;
     }
+    const payload: Parameters<typeof updatePerformanceGoal>[1] = { progress: value };
+    // Only send the status when it was changed on purpose; the server keeps
+    // progress and status consistent otherwise.
+    if (status !== record.status) payload.status = toApiGoalStatus(status);
     setSaving(true);
     try {
-      const updated = await updatePerformanceGoal(record.id, {
-        progress: value,
-        status: toApiGoalStatus(status),
-      });
+      const updated = await updatePerformanceGoal(record.id, payload);
       toast.success("Goal updated", record.title);
       await onSaved(mapGoal(updated));
     } catch (error) {
@@ -1803,6 +2037,10 @@ function UpdateGoalProgressModal({
         <label className="block text-sm font-medium text-navy">
           Progress (%)
           <input
+            type="number"
+            min={0}
+            max={100}
+            step={1}
             className={fieldClass()}
             value={progress}
             onChange={(event) => setProgress(event.target.value)}
@@ -1821,6 +2059,9 @@ function UpdateGoalProgressModal({
               </option>
             ))}
           </select>
+          <span className="mt-1 block text-xs font-normal text-muted">
+            100% completes the goal; a completed goal is always 100%.
+          </span>
         </label>
         <button
           type="button"

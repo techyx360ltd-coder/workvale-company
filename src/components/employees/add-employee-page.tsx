@@ -993,7 +993,7 @@ function PersonalStep({
 }: {
   form: AddEmployeeFormState;
   setForm: Dispatch<SetStateAction<AddEmployeeFormState>>;
-  cityOptions: string[];
+  cityOptions: readonly string[];
   onPhotoSelected: (file: File | undefined) => void;
 }) {
   return (

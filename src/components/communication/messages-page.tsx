@@ -732,7 +732,6 @@ export function MessagesPage() {
                       <Avatar
                         initials={member.initials}
                         accent={member.accent}
-                        online={member.online}
                         size="sm"
                       />
                       <span className="min-w-0 flex-1">
