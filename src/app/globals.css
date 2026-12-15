@@ -23,6 +23,8 @@
   --warning: #ff9500;
   --danger: #ff3b30;
   --card-muted: #f5f7fa;
+  /* Optional company secondary accent (buttons/links only; not chrome). */
+  --brand-secondary: #051c3d;
 }
 
 @theme inline {
@@ -45,6 +47,7 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-card-muted: var(--card-muted);
+  --color-brand-secondary: var(--brand-secondary);
   --font-sans: var(--font-sora);
   --font-display: var(--font-syne);
 }

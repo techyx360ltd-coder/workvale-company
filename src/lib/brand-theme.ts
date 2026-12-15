@@ -1,6 +1,10 @@
 export const DEFAULT_PRIMARY = "#08BB1E";
 export const DEFAULT_SECONDARY = "#051C3D";
 
+/** Fixed WorkVale chrome colours — never overwritten by company branding. */
+export const APP_NAVY = "#051C3D";
+export const APP_FOREGROUND = "#051C3D";
+
 function clampByte(value: number) {
   return Math.max(0, Math.min(255, Math.round(value)));
 }
@@ -46,7 +50,13 @@ function normalizeHex(value: string | null | undefined, fallback: string) {
   return hexToRgb(withHash) ? withHash.toUpperCase() : fallback;
 }
 
-/** Apply company brand colours to CSS variables used across the app. */
+/**
+ * Apply company brand colours to accent tokens only.
+ *
+ * Structural chrome (`--navy`, `--foreground`) stays WorkVale navy so
+ * sidebar labels, headings, and body copy do not pick up brand lemon/blue.
+ * Brand colours drive buttons, links, rings, and other `primary` accents.
+ */
 export function applyBrandTheme(
   primaryColour?: string | null,
   secondaryColour?: string | null,
@@ -63,9 +73,14 @@ export function applyBrandTheme(
   root.style.setProperty("--primary-deep", mix(primary, "black", 0.35));
   root.style.setProperty("--primary-soft", mix(primary, "white", 0.88));
   root.style.setProperty("--ring", primary);
+  // Accent alias used by a few components; keep tied to brand primary.
   root.style.setProperty("--green", primary);
-  root.style.setProperty("--navy", secondary);
-  root.style.setProperty("--foreground", secondary);
+  // Optional secondary brand token for future secondary CTAs — not chrome.
+  root.style.setProperty("--brand-secondary", secondary);
+
+  // Lock structural chrome to the app palette (clears any older overrides).
+  root.style.setProperty("--navy", APP_NAVY);
+  root.style.setProperty("--foreground", APP_FOREGROUND);
 }
 
 export function readBrandThemeFromOrganisation(organisation: {

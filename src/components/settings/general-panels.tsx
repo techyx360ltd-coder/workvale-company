@@ -331,7 +331,7 @@ export function CompanyBrandingPanel() {
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
       <SettingsPanelHeader
         title="Company Branding"
-        description={`Customize how ${companyName} appears across its workspace and employee portals. Colour changes preview live across the app.`}
+        description={`Customize how ${companyName} appears across its workspace. Brand colours apply to buttons, links, and accents — sidebar and page chrome stay WorkVale navy.`}
       />
       <SettingsPanelBody>
         <div className="grid gap-4 md:grid-cols-2">
