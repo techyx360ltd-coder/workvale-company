@@ -9,7 +9,9 @@ import {
   getClient,
   listClientContacts,
   listClientContracts,
+  listClientInvoices,
   updateClient,
+  type ApiClientInvoice,
 } from "@/lib/api";
 import {
   formatClientDateLabel,
@@ -46,15 +48,20 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
   } | null>(null);
   const [contacts, setContacts] = useState<ClientContactView[]>([]);
   const [contracts, setContracts] = useState<ClientContractView[]>([]);
+  const [invoices, setInvoices] = useState<ApiClientInvoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [row, contactRows, contractRows] = await Promise.all([
+    const [row, contactRows, contractRows, invoiceData] = await Promise.all([
       getClient(clientId),
       listClientContacts(clientId),
       listClientContracts(clientId),
+      listClientInvoices({ clientId }).catch(() => ({
+        items: [] as ApiClientInvoice[],
+        stats: {},
+      })),
     ]);
     setClient(mapClient(row));
     setDetail({
@@ -68,6 +75,7 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
     });
     setContacts(contactRows.map(mapClientContact));
     setContracts(contractRows.map(mapClientContract));
+    setInvoices(invoiceData.items);
   }, [clientId]);
 
   useEffect(() => {
@@ -195,7 +203,7 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                   Employees
                 </Link>
                 <Link
-                  href="/client-invoicing"
+                  href={`/client-invoicing?clientId=${client.id}`}
                   className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
                 >
                   Invoices
@@ -228,9 +236,18 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                 hint="People on this account"
               />
               <StatCard
-                label="All contracts"
-                value={contracts.length}
-                hint="Including ended drafts"
+                label="Outstanding"
+                value={invoices
+                  .filter(
+                    (row) =>
+                      row.status === "issued" ||
+                      row.status === "partially_paid" ||
+                      row.status === "overdue",
+                  )
+                  .reduce((sum, row) => sum + row.balanceDue, 0)}
+                hint="Open invoice balance"
+                format="money"
+                currency={invoices[0]?.currency}
               />
             </div>
 
@@ -324,6 +341,81 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                   </table>
                 </div>
               )}
+            </section>
+
+            <section className="rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-6 py-5">
+                <div>
+                  <h2 className="text-base font-semibold text-navy">
+                    Outstanding invoices
+                  </h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Issued, partially paid, and overdue balances for this
+                    client.
+                  </p>
+                </div>
+                <Link
+                  href={`/client-invoicing?clientId=${client.id}`}
+                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+                >
+                  View all invoices
+                </Link>
+              </div>
+              {(() => {
+                const openRows = invoices.filter(
+                  (row) =>
+                    row.status === "issued" ||
+                    row.status === "partially_paid" ||
+                    row.status === "overdue",
+                );
+                if (openRows.length === 0) {
+                  return (
+                    <p className="px-6 py-10 text-center text-sm text-muted">
+                      No outstanding invoices for this client.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-[720px] w-full text-left text-sm whitespace-nowrap">
+                      <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
+                        <tr>
+                          <th className="px-5 py-3 font-medium">Invoice</th>
+                          <th className="px-5 py-3 font-medium">Period</th>
+                          <th className="px-5 py-3 font-medium">Status</th>
+                          <th className="px-5 py-3 font-medium">Due</th>
+                          <th className="px-5 py-3 font-medium">Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {openRows.map((row) => (
+                          <tr key={row.id} className="border-t border-border">
+                            <td className="px-5 py-3.5 font-medium text-navy">
+                              {row.invoiceNumber}
+                            </td>
+                            <td className="px-5 py-3.5 text-muted">
+                              {row.periodStart} → {row.periodEnd}
+                            </td>
+                            <td className="px-5 py-3.5 capitalize text-navy">
+                              {row.status.replaceAll("_", " ")}
+                            </td>
+                            <td className="px-5 py-3.5 text-muted">
+                              {row.dueDate || "—"}
+                            </td>
+                            <td className="px-5 py-3.5 font-semibold text-navy">
+                              {row.currency}{" "}
+                              {row.balanceDue.toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -473,16 +565,27 @@ function StatCard({
   label,
   value,
   hint,
+  format,
+  currency,
 }: {
   label: string;
   value: number;
   hint: string;
+  format?: "money";
+  currency?: string;
 }) {
+  const display =
+    format === "money"
+      ? `${currency || "NGN"} ${value.toLocaleString(undefined, {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        })}`
+      : value.toLocaleString();
   return (
     <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
       <p className="text-sm text-muted">{label}</p>
       <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
+        {display}
       </p>
       <p className="mt-2 text-xs font-medium text-muted">{hint}</p>
     </article>

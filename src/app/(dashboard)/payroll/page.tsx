@@ -1,10 +1,5 @@
-﻿import { ModulePage } from "@/components/dashboard/module-page";
+﻿import { PayrollPage } from "@/components/payroll/payroll-page";
 
 export default function Page() {
-  return (
-    <ModulePage
-      breadcrumb={"Payroll & Finance / Payroll"}
-      title={"Payroll"}
-    />
-  );
+  return <PayrollPage />;
 }

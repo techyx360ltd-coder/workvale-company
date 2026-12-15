@@ -187,7 +187,8 @@ export function ApprovalWorkflowPage() {
           | "payroll"
           | "employee_requests"
           | "expenses"
-          | "recruitment",
+          | "recruitment"
+          | "client_billing",
         description:
           createForm.description.trim() ||
           "Draft workflow — edit stages before activating.",
@@ -227,7 +228,8 @@ export function ApprovalWorkflowPage() {
           | "payroll"
           | "employee_requests"
           | "expenses"
-          | "recruitment",
+          | "recruitment"
+          | "client_billing",
         status: toApiWorkflowStatus(row.status) as
           | "active"
           | "draft"
@@ -275,7 +277,8 @@ export function ApprovalWorkflowPage() {
           | "payroll"
           | "employee_requests"
           | "expenses"
-          | "recruitment",
+          | "recruitment"
+          | "client_billing",
         description: row.description,
         appliesTo: row.appliesTo,
         stages: row.stages,

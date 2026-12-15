@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   FieldInput,
@@ -15,30 +16,29 @@ import {
 } from "@/components/settings/settings-ui";
 import { useCompanySettings } from "@/components/settings/company-settings-context";
 import {
+  getClientBillingPolicy,
+  getPayrollPolicy,
+  updateClientBillingPolicy,
+  updatePayrollPolicy,
+  type ApiClientBillingPolicy,
+  type ApiPayrollOption,
+  type ApiPayrollPolicy,
+} from "@/lib/api";
+import {
   approvalRoleOptions,
   attendanceMethodOptions,
-  billingModelOptions,
   carryoverRuleOptions,
   currencyOptions,
   defaultAttendanceSettings,
-  defaultBillingSettings,
   defaultEmployeeSettings,
   defaultLeaveSettings,
-  defaultPayrollSettings,
-  duePeriodOptions,
   employeeIdGenerationOptions,
   employmentTypeOptions,
-  invoiceGenerationOptions,
   leaveTypeOptions,
-  overtimeRuleOptions,
-  payrollFrequencyOptions,
   profileRequiredFieldOptions,
-  salaryComponentOptions,
-  salaryMethodOptions,
   submissionFrequencyOptions,
   workingDayOptions,
 } from "@/lib/company-settings";
-import { paymentTermsOptions } from "@/lib/add-contract-options";
 import { toast } from "@/lib/toast";
 
 function persist<T>(
@@ -444,207 +444,565 @@ export function LeaveSettingsPanel() {
 }
 
 export function PayrollSettingsPanel() {
-  const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultPayrollSettings);
-  const [saved, setSaved] = useState(defaultPayrollSettings);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<ApiPayrollPolicy | null>(null);
+  const [saved, setSaved] = useState<ApiPayrollPolicy | null>(null);
+  const [options, setOptions] = useState<Record<string, ApiPayrollOption[]>>({});
 
   useEffect(() => {
-    if (!settings) return;
-    const next = settings.payroll as typeof defaultPayrollSettings;
-    setForm(next);
-    setSaved(next);
-  }, [settings]);
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const data = await getPayrollPolicy();
+        if (cancelled) return;
+        setForm(data.policy);
+        setSaved(data.policy);
+        setOptions(data.options);
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(
+            "Unable to load payroll settings",
+            error instanceof Error ? error.message : "Please try again.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function save() {
+    if (!form) return;
+    setSaving(true);
+    try {
+      const data = await updatePayrollPolicy(form);
+      setForm(data.policy);
+      setSaved(data.policy);
+      toast.success(
+        "Payroll settings saved",
+        "Company payroll policy is ready for salary structures and runs.",
+      );
+    } catch (error) {
+      toast.error(
+        "Unable to save",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function selectOptions(key: string) {
+    return options[key] ?? [];
+  }
+
+  function optionLabels(key: string): Record<string, string> {
+    return Object.fromEntries(
+      (options[key] ?? []).map((row) => [row.value, row.label]),
+    );
+  }
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
       <SettingsPanelHeader
         title="Payroll Settings"
-        description="Configure payroll periods, salary components, deductions and payroll processing preferences."
+        description="Configure how this company runs payroll — frequency, overtime, attendance gates, and approval."
       />
       <SettingsPanelBody>
         <NoteBanner>
-          Salary components should remain configurable. Different employees and
-          client contracts may use different arrangements.
+          Pay components (allowances and deductions) are managed on the Payroll
+          page. Policy here is the company default for every future payroll run.
         </NoteBanner>
-        <div className="grid gap-4 md:grid-cols-2">
-          <FieldSelect
-            label="Payroll Frequency"
-            value={form.frequency}
-            onChange={(v) => setForm((prev) => ({ ...prev, frequency: v }))}
-            options={payrollFrequencyOptions}
-          />
-          <FieldInput
-            id="cutOff"
-            label="Payroll Cut-off Date (day of month)"
-            type="number"
-            value={form.cutOffDate}
-            onChange={(v) => setForm((prev) => ({ ...prev, cutOffDate: v }))}
-          />
-          <FieldInput
-            id="paymentDate"
-            label="Default Payment Date (day of month)"
-            type="number"
-            value={form.paymentDate}
-            onChange={(v) => setForm((prev) => ({ ...prev, paymentDate: v }))}
-          />
-          <FieldSelect
-            label="Default Currency"
-            value={form.currency}
-            onChange={(v) => setForm((prev) => ({ ...prev, currency: v }))}
-            options={currencyOptions}
-          />
-          <FieldSelect
-            label="Salary Calculation Method"
-            value={form.salaryMethod}
-            onChange={(v) => setForm((prev) => ({ ...prev, salaryMethod: v }))}
-            options={salaryMethodOptions}
-          />
-          <FieldSelect
-            label="Overtime Calculation Rules"
-            value={form.overtimeRules}
-            onChange={(v) =>
-              setForm((prev) => ({ ...prev, overtimeRules: v }))
-            }
-            options={overtimeRuleOptions}
-          />
-        </div>
-        <div className="space-y-3">
-          <ToggleRow
-            label="Payroll Approval Requirements"
-            description="Require approval before a payroll run is finalised."
-            checked={form.approvalRequired}
-            onChange={(v) =>
-              setForm((prev) => ({ ...prev, approvalRequired: v }))
-            }
-          />
-          <ToggleRow
-            label="Payslip Generation"
-            description="Automatically generate payslips after payroll approval."
-            checked={form.payslipGeneration}
-            onChange={(v) =>
-              setForm((prev) => ({ ...prev, payslipGeneration: v }))
-            }
-          />
-        </div>
-        <CheckboxGroup
-          label="Salary components"
-          options={salaryComponentOptions}
-          values={form.salaryComponents}
-          onChange={(values) =>
-            setForm((prev) => ({ ...prev, salaryComponents: values }))
-          }
-        />
+        {loading || !form ? (
+          <p className="text-sm text-muted">Loading payroll policy…</p>
+        ) : (
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
+              <FieldSelect
+                label="Payroll frequency"
+                value={form.frequency}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          frequency: v as ApiPayrollPolicy["frequency"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("frequencies")}
+              />
+              <FieldSelect
+                label="Default population"
+                value={form.defaultPopulation}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          defaultPopulation:
+                            v as ApiPayrollPolicy["defaultPopulation"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("populations")}
+              />
+              <FieldInput
+                id="cutOffDay"
+                label="Cut-off day of month"
+                type="number"
+                value={String(form.cutOffDay)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, cutOffDay: Number(v) || 1 } : prev,
+                  )
+                }
+              />
+              <FieldInput
+                id="paymentDay"
+                label="Default payment day of month"
+                type="number"
+                value={String(form.paymentDay)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, paymentDay: Number(v) || 1 } : prev,
+                  )
+                }
+              />
+              <FieldInput
+                id="currency"
+                label="Currency"
+                value={form.currency}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, currency: v.toUpperCase() } : prev,
+                  )
+                }
+              />
+              <FieldSelect
+                label="Default pay type"
+                value={form.defaultPayType}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          defaultPayType: v as ApiPayrollPolicy["defaultPayType"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("payTypes")}
+              />
+              <FieldInput
+                id="workDays"
+                label="Standard work days / week"
+                type="number"
+                value={String(form.standardWorkDaysPerWeek)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          standardWorkDaysPerWeek: Number(v) || 1,
+                        }
+                      : prev,
+                  )
+                }
+              />
+              <FieldInput
+                id="workHours"
+                label="Standard hours / day"
+                type="number"
+                value={String(form.standardHoursPerDay)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? { ...prev, standardHoursPerDay: Number(v) || 1 }
+                      : prev,
+                  )
+                }
+              />
+              <FieldSelect
+                label="Overtime mode"
+                value={form.overtimeMode}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          overtimeMode: v as ApiPayrollPolicy["overtimeMode"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("overtimeModes")}
+              />
+              <FieldSelect
+                label="Attendance gate"
+                value={form.attendanceGate}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          attendanceGate:
+                            v as ApiPayrollPolicy["attendanceGate"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("attendanceGates")}
+              />
+              <FieldSelect
+                label="Approval mode"
+                value={form.approvalMode}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          approvalMode: v as ApiPayrollPolicy["approvalMode"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("approvalModes")}
+              />
+              <FieldInput
+                id="otMultiplier"
+                label="OT multiplier"
+                type="number"
+                value={String(form.overtimeMultiplier)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? { ...prev, overtimeMultiplier: Number(v) || 1 }
+                      : prev,
+                  )
+                }
+              />
+              <FieldInput
+                id="weekendOt"
+                label="Weekend / holiday OT multiplier"
+                type="number"
+                value={String(form.weekendOvertimeMultiplier)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          weekendOvertimeMultiplier: Number(v) || 1,
+                        }
+                      : prev,
+                  )
+                }
+              />
+            </div>
+            <CheckboxGroup
+              label="Attendance statuses that reduce pay"
+              options={(options.unpaidAttendanceStatuses ?? []).map(
+                (row) => row.value,
+              )}
+              optionLabels={optionLabels("unpaidAttendanceStatuses")}
+              values={form.unpaidAttendanceStatuses}
+              onChange={(values) =>
+                setForm((prev) =>
+                  prev ? { ...prev, unpaidAttendanceStatuses: values } : prev,
+                )
+              }
+            />
+            <div className="space-y-3">
+              <ToggleRow
+                label="Unpaid leave reduces pay"
+                description="Approved unpaid leave days reduce payable days in a run."
+                checked={form.unpaidLeaveReducesPay}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, unpaidLeaveReducesPay: v } : prev,
+                  )
+                }
+              />
+              <ToggleRow
+                label="Generate payslips on lock"
+                description="Create employee payslip snapshots when a period is locked."
+                checked={form.payslipOnLock}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, payslipOnLock: v } : prev,
+                  )
+                }
+              />
+              <ToggleRow
+                label="Allow reopen of locked periods"
+                description="If enabled, authorised users can reopen a locked run with an audit trail."
+                checked={form.allowReopenLocked}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, allowReopenLocked: v } : prev,
+                  )
+                }
+              />
+            </div>
+            <Link
+              href="/payroll"
+              className="inline-flex text-sm font-semibold text-primary hover:underline"
+            >
+              Manage pay components on the Payroll page →
+            </Link>
+          </>
+        )}
       </SettingsPanelBody>
       <SettingsActions
-        onSave={() =>
-          persist(saveSection, "payroll", form, setSaved, "Payroll settings saved", "Periods and salary components updated.")
-        }
-        onCancel={() => setForm(saved)}
+        onSave={() => void save()}
+        onCancel={() => saved && setForm(saved)}
+        busy={saving || loading || !form}
       />
     </section>
   );
 }
 
 export function BillingSettingsPanel() {
-  const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultBillingSettings);
-  const [saved, setSaved] = useState(defaultBillingSettings);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<ApiClientBillingPolicy | null>(null);
+  const [saved, setSaved] = useState<ApiClientBillingPolicy | null>(null);
+  const [options, setOptions] = useState<Record<string, ApiPayrollOption[]>>(
+    {},
+  );
 
   useEffect(() => {
-    if (!settings) return;
-    const next = settings.billing as typeof defaultBillingSettings;
-    setForm(next);
-    setSaved(next);
-  }, [settings]);
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const data = await getClientBillingPolicy();
+        if (cancelled) return;
+        setForm(data.policy);
+        setSaved(data.policy);
+        setOptions(data.options);
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(
+            "Unable to load billing settings",
+            error instanceof Error ? error.message : "Please try again.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function save() {
+    if (!form) return;
+    setSaving(true);
+    try {
+      const data = await updateClientBillingPolicy(form);
+      setForm(data.policy);
+      setSaved(data.policy);
+      toast.success(
+        "Billing settings saved",
+        "Client invoice defaults are ready for billing periods.",
+      );
+    } catch (error) {
+      toast.error(
+        "Unable to save",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function selectOptions(key: string) {
+    return options[key] ?? [];
+  }
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
       <SettingsPanelHeader
-        title="Billing Settings"
-        description="Configure how your company bills its client companies for outsourced services and workforce management."
+        title="Client billing settings"
+        description="Company-wide defaults for how you invoice client companies. Per-contract models can override these."
       />
       <SettingsPanelBody>
         <NoteBanner>
-          Supported billing models (Per Employee Per Month, Fixed Monthly
-          Contract Fee, Recruitment / Placement Fee, Hybrid Billing) are
-          configurable per client contract. This page only sets company-wide
-          defaults.
+          This is client revenue billing — separate from WorkVale platform
+          subscription invoices and from payroll cost. Invoice runs come next.
         </NoteBanner>
-        <div className="grid gap-4 md:grid-cols-2">
-          <FieldSelect
-            label="Default Invoice Currency"
-            value={form.invoiceCurrency}
-            onChange={(v) =>
-              setForm((prev) => ({ ...prev, invoiceCurrency: v }))
-            }
-            options={currencyOptions}
-          />
-          <FieldSelect
-            label="Default Payment Terms"
-            value={form.paymentTerms}
-            onChange={(v) => setForm((prev) => ({ ...prev, paymentTerms: v }))}
-            options={paymentTermsOptions}
-          />
-          <FieldInput
-            id="invoicePrefix"
-            label="Invoice Number Prefix"
-            value={form.invoicePrefix}
-            onChange={(v) =>
-              setForm((prev) => ({ ...prev, invoicePrefix: v }))
-            }
-          />
-          <FieldSelect
-            label="Invoice Number Generation"
-            value={form.invoiceGeneration}
-            onChange={(v) =>
-              setForm((prev) => ({ ...prev, invoiceGeneration: v }))
-            }
-            options={invoiceGenerationOptions}
-          />
-          <FieldSelect
-            label="Default Invoice Due Period"
-            value={form.duePeriod}
-            onChange={(v) => setForm((prev) => ({ ...prev, duePeriod: v }))}
-            options={duePeriodOptions}
-          />
-          <FieldInput
-            id="tax"
-            label="Tax Configuration"
-            value={form.taxConfiguration}
-            onChange={(v) =>
-              setForm((prev) => ({ ...prev, taxConfiguration: v }))
-            }
-          />
-        </div>
-        <ToggleRow
-          label="Invoice Approval Requirement"
-          description="Require approval before invoices are sent to clients."
-          checked={form.invoiceApprovalRequired}
-          onChange={(v) =>
-            setForm((prev) => ({ ...prev, invoiceApprovalRequired: v }))
-          }
-        />
-        <div>
-          <p className="mb-2 text-sm font-semibold text-navy">
-            Supported billing models
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {billingModelOptions.map((model) => (
-              <div
-                key={model}
-                className="rounded-xl border border-border bg-surface/60 px-4 py-3 text-sm text-navy"
-              >
-                {model}
-              </div>
-            ))}
-          </div>
-        </div>
+        {loading || !form ? (
+          <p className="text-sm text-muted">Loading billing policy…</p>
+        ) : (
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
+              <FieldInput
+                id="billingCurrency"
+                label="Invoice currency"
+                value={form.currency}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, currency: v.toUpperCase() } : prev,
+                  )
+                }
+              />
+              <FieldInput
+                id="invoicePrefix"
+                label="Invoice number prefix"
+                value={form.invoicePrefix}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, invoicePrefix: v } : prev,
+                  )
+                }
+              />
+              <FieldSelect
+                label="Generation mode"
+                value={form.generationMode}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          generationMode: v as ApiClientBillingPolicy["generationMode"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("generationModes")}
+              />
+              <FieldSelect
+                label="Default billing model"
+                value={form.defaultBillingModel}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          defaultBillingModel:
+                            v as ApiClientBillingPolicy["defaultBillingModel"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("billingModels")}
+              />
+              <FieldSelect
+                label="Due days"
+                value={String(form.dueDays)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, dueDays: Number(v) || 30 } : prev,
+                  )
+                }
+                options={selectOptions("dueDayPresets")}
+              />
+              <FieldInput
+                id="paymentTerms"
+                label="Payment terms label"
+                value={form.paymentTermsLabel}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, paymentTermsLabel: v } : prev,
+                  )
+                }
+              />
+              <FieldSelect
+                label="Tax mode"
+                value={form.taxMode}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          taxMode: v as ApiClientBillingPolicy["taxMode"],
+                        }
+                      : prev,
+                  )
+                }
+                options={selectOptions("taxModes")}
+              />
+              <FieldInput
+                id="taxRate"
+                label="Tax rate (%)"
+                value={String(form.taxRate)}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev
+                      ? { ...prev, taxRate: Number(v) || 0 }
+                      : prev,
+                  )
+                }
+              />
+              <FieldInput
+                id="taxLabel"
+                label="Tax label"
+                value={form.taxLabel}
+                onChange={(v) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, taxLabel: v } : prev,
+                  )
+                }
+              />
+            </div>
+            <CheckboxGroup
+              label="Billable attendance statuses"
+              options={selectOptions("billableAttendanceStatuses").map(
+                (row) => row.value,
+              )}
+              optionLabels={Object.fromEntries(
+                selectOptions("billableAttendanceStatuses").map((row) => [
+                  row.value,
+                  row.label,
+                ]),
+              )}
+              values={form.billableAttendanceStatuses}
+              onChange={(values) =>
+                setForm((prev) =>
+                  prev
+                    ? { ...prev, billableAttendanceStatuses: values }
+                    : prev,
+                )
+              }
+            />
+            <ToggleRow
+              label="Require invoice approval"
+              description="Use the Client Billing approval workflow before issue."
+              checked={form.approvalRequired}
+              onChange={(v) =>
+                setForm((prev) =>
+                  prev ? { ...prev, approvalRequired: v } : prev,
+                )
+              }
+            />
+            <ToggleRow
+              label="Warn if payroll still unlocked"
+              description="When issuing, flag overlapping outsourced payroll that is not locked yet."
+              checked={form.warnIfPayrollUnlocked}
+              onChange={(v) =>
+                setForm((prev) =>
+                  prev ? { ...prev, warnIfPayrollUnlocked: v } : prev,
+                )
+              }
+            />
+          </>
+        )}
       </SettingsPanelBody>
       <SettingsActions
-        onSave={() =>
-          persist(saveSection, "billing", form, setSaved, "Billing settings saved", "Company-wide invoice defaults updated.")
-        }
-        onCancel={() => setForm(saved)}
+        busy={saving || loading || !form}
+        onSave={() => void save()}
+        onCancel={() => saved && setForm(saved)}
       />
     </section>
   );

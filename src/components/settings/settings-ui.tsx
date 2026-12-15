@@ -105,11 +105,13 @@ export function CheckboxGroup({
   options,
   values,
   onChange,
+  optionLabels,
 }: {
   label: string;
   options: readonly string[];
   values: string[];
   onChange: (values: string[]) => void;
+  optionLabels?: Record<string, string>;
 }) {
   function toggle(option: string) {
     if (values.includes(option)) {
@@ -136,7 +138,7 @@ export function CheckboxGroup({
                 onChange={() => toggle(option)}
                 className="h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
               />
-              <span>{option}</span>
+              <span>{optionLabels?.[option] ?? option}</span>
             </label>
           );
         })}

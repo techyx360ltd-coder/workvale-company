@@ -10,6 +10,7 @@ import {
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import {
   getDashboardSummary,
+  listClientInvoices,
   listClients,
   type ApiClient,
   type ApiDashboardSummary,
@@ -71,6 +72,9 @@ export function DashboardHome() {
   );
   const [clients, setClients] = useState<ApiClient[]>([]);
   const [summary, setSummary] = useState<ApiDashboardSummary | null>(null);
+  const [outstandingBalance, setOutstandingBalance] = useState<number | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,10 +88,12 @@ export function DashboardHome() {
       setLoading(true);
       setError(null);
     }
-    const [summaryResult, clientsResult] = await Promise.allSettled([
-      getDashboardSummary(),
-      listClients(),
-    ]);
+    const [summaryResult, clientsResult, invoicesResult] =
+      await Promise.allSettled([
+        getDashboardSummary(),
+        listClients(),
+        listClientInvoices(),
+      ]);
 
     if (summaryResult.status === "fulfilled") {
       setSummary(summaryResult.value);
@@ -104,6 +110,19 @@ export function DashboardHome() {
       setClients(clientsResult.value);
     } else if (!silent) {
       setClients([]);
+    }
+    if (invoicesResult.status === "fulfilled") {
+      const openBalance = invoicesResult.value.items
+        .filter(
+          (row) =>
+            row.status === "issued" ||
+            row.status === "partially_paid" ||
+            row.status === "overdue",
+        )
+        .reduce((sum, row) => sum + row.balanceDue, 0);
+      setOutstandingBalance(openBalance);
+    } else if (!silent) {
+      setOutstandingBalance(null);
     }
     if (!silent) setLoading(false);
   }, []);
@@ -171,12 +190,24 @@ export function DashboardHome() {
       },
       {
         label: "Outstanding Invoices",
-        value: "—",
-        hint: "Available when Client Invoicing goes live",
-        tone: "muted" as const,
+        value: loading
+          ? dash
+          : outstandingBalance == null
+            ? "—"
+            : outstandingBalance.toLocaleString(undefined, {
+                maximumFractionDigits: 0,
+              }),
+        hint:
+          outstandingBalance == null
+            ? "Client billing balance"
+            : "Open issued / overdue balance",
+        tone:
+          (outstandingBalance ?? 0) > 0
+            ? ("warning" as const)
+            : ("muted" as const),
       },
     ];
-  }, [summary, loading]);
+  }, [summary, loading, outstandingBalance]);
 
   const employmentMix = useMemo(
     () => [

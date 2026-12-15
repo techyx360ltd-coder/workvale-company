@@ -1533,7 +1533,8 @@ export type ApiWorkflowModule =
   | "payroll"
   | "employee_requests"
   | "expenses"
-  | "recruitment";
+  | "recruitment"
+  | "client_billing";
 
 export type ApiWorkflowStatus = "active" | "draft" | "inactive";
 
@@ -2624,6 +2625,1526 @@ export async function updatePipelineCandidate(
     `/vacancies/pipeline/${id}`,
     { method: "PATCH", body: JSON.stringify(payload) },
     "Unable to update pipeline.",
+  );
+}
+
+export type ApiAiFit = "strong" | "review" | "low";
+
+export type ApiAiDraftKind =
+  | "job_description"
+  | "interview_kit"
+  | "offer_outline"
+  | "screening_note";
+
+export type ApiAiDraftStatus = "ready" | "needs_review";
+
+export type ApiAiMatch = {
+  id: string;
+  candidateName: string;
+  initials: string;
+  accent: string;
+  vacancyId: string;
+  vacancyTitle: string;
+  clientCompany: string | null;
+  stage: ApiPipelineStage;
+  stageLabel: string;
+  source: string;
+  score: number;
+  fit: ApiAiFit;
+  fitLabel: string;
+  reason: string;
+  strengths: string[];
+  gaps: string[];
+  questions: string[];
+  notes: string;
+  scoredAt: string | null;
+};
+
+export type ApiAiDraft = {
+  id: string;
+  title: string;
+  kind: ApiAiDraftKind;
+  kindLabel: string;
+  vacancyId: string | null;
+  vacancyTitle: string;
+  candidateId: string | null;
+  candidateName: string | null;
+  status: ApiAiDraftStatus;
+  statusLabel: string;
+  body: string;
+  updatedAt: string;
+  updatedLabel: string;
+};
+
+export type ApiAiVacancyOption = {
+  id: string;
+  title: string;
+  clientCompany: string | null;
+  status: ApiVacancyStatus;
+  openings: number;
+  hasCriteriaOverride?: boolean;
+};
+
+export async function listAiMatches(vacancyId?: string) {
+  const query = vacancyId
+    ? `?vacancyId=${encodeURIComponent(vacancyId)}`
+    : "";
+  return apiFetch<{
+    items: ApiAiMatch[];
+    vacancies: ApiAiVacancyOption[];
+    stats: {
+      roles: number;
+      strong: number;
+      review: number;
+      low: number;
+      total: number;
+    };
+  }>(`/recruitment-ai/matches${query}`, { method: "GET" }, "Unable to load AI shortlist.");
+}
+
+export async function runAiScoring(vacancyId?: string) {
+  return apiFetch<{
+    items: ApiAiMatch[];
+    vacancies: ApiAiVacancyOption[];
+    stats: {
+      roles: number;
+      strong: number;
+      review: number;
+      low: number;
+      total: number;
+    };
+    scored: number;
+  }>(
+    "/recruitment-ai/score",
+    {
+      method: "POST",
+      body: JSON.stringify(vacancyId ? { vacancyId } : {}),
+    },
+    "Unable to run scoring.",
+  );
+}
+
+export async function listAiDrafts(params?: {
+  vacancyId?: string;
+  kind?: ApiAiDraftKind;
+}) {
+  const query = new URLSearchParams();
+  if (params?.vacancyId) query.set("vacancyId", params.vacancyId);
+  if (params?.kind) query.set("kind", params.kind);
+  const suffix = query.toString() ? `?${query}` : "";
+  return apiFetch<{
+    items: ApiAiDraft[];
+    stats: { total: number; ready: number; needsReview: number };
+  }>(`/recruitment-ai/drafts${suffix}`, { method: "GET" }, "Unable to load drafts.");
+}
+
+export async function generateAiDraft(payload: {
+  kind: ApiAiDraftKind;
+  vacancyId: string;
+  candidateId?: string;
+  title?: string;
+}) {
+  return apiFetch<ApiAiDraft>(
+    "/recruitment-ai/drafts",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to generate draft.",
+  );
+}
+
+export async function updateAiDraft(
+  id: string,
+  payload: { title?: string; body?: string; status?: ApiAiDraftStatus },
+) {
+  return apiFetch<ApiAiDraft>(
+    `/recruitment-ai/drafts/${id}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to update draft.",
+  );
+}
+
+export async function deleteAiDraft(id: string) {
+  return apiFetch<{ id: string; deleted: boolean }>(
+    `/recruitment-ai/drafts/${id}`,
+    { method: "DELETE" },
+    "Unable to delete draft.",
+  );
+}
+
+export async function applyAiDraft(id: string) {
+  return apiFetch<{
+    applied: "vacancy" | "candidate";
+    vacancyId?: string;
+    candidateId?: string;
+    draft: ApiAiDraft;
+  }>(
+    `/recruitment-ai/drafts/${id}/apply`,
+    { method: "POST" },
+    "Unable to apply draft.",
+  );
+}
+
+export async function askAiAssistant(payload: {
+  prompt: string;
+  vacancyId?: string;
+  candidateId?: string;
+}) {
+  return apiFetch<{ text: string; draft: ApiAiDraft | null }>(
+    "/recruitment-ai/assistant",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to reach the assistant.",
+  );
+}
+
+export type ApiAiSignalMode = "off" | "auto" | "nice_to_have" | "must_have";
+export type ApiAiVacancySignalMode = "inherit" | ApiAiSignalMode;
+
+export type ApiAiSignalId =
+  | "night"
+  | "weekend"
+  | "shift"
+  | "id_check"
+  | "experience"
+  | "location"
+  | "screening_notes"
+  | "early_start";
+
+export type ApiAiSignalDefinition = {
+  id: ApiAiSignalId;
+  label: string;
+  description: string;
+  mode: ApiAiSignalMode;
+  vacancyKeywords: string[];
+  candidateKeywords: string[];
+  refuseKeywords: string[];
+  matchBonus: number;
+  missPenalty: number;
+  strengthLabel: string;
+  gapLabel: string;
+  question: string;
+};
+
+export type ApiCompanyAiCriteria = {
+  version: 1;
+  baseScore: number;
+  signals: ApiAiSignalDefinition[];
+};
+
+export type ApiVacancySignalOverride = {
+  id: ApiAiSignalId;
+  mode?: ApiAiVacancySignalMode;
+  vacancyKeywords?: string[];
+  candidateKeywords?: string[];
+  refuseKeywords?: string[];
+  matchBonus?: number;
+  missPenalty?: number;
+  strengthLabel?: string;
+  gapLabel?: string;
+  question?: string;
+};
+
+export type ApiVacancyAiCriteria = {
+  inheritCompany: boolean;
+  signals: ApiVacancySignalOverride[];
+};
+
+export type ApiAiModeOption = { value: string; label: string };
+
+export async function getCompanyAiCriteria() {
+  return apiFetch<{
+    criteria: ApiCompanyAiCriteria;
+    defaults: ApiCompanyAiCriteria;
+    modeOptions: ApiAiModeOption[];
+  }>(
+    "/recruitment-ai/criteria",
+    { method: "GET" },
+    "Unable to load scoring criteria.",
+  );
+}
+
+export async function updateCompanyAiCriteria(payload: {
+  baseScore?: number;
+  signals: ApiAiSignalDefinition[];
+}) {
+  return apiFetch<{
+    criteria: ApiCompanyAiCriteria;
+    defaults: ApiCompanyAiCriteria;
+    modeOptions: ApiAiModeOption[];
+  }>(
+    "/recruitment-ai/criteria",
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to save scoring criteria.",
+  );
+}
+
+export async function getVacancyAiCriteria(vacancyId: string) {
+  return apiFetch<{
+    vacancyId: string;
+    vacancyTitle: string;
+    override: ApiVacancyAiCriteria;
+    company: ApiCompanyAiCriteria;
+    resolved: {
+      baseScore: number;
+      source: "company" | "vacancy";
+      signals: ApiAiSignalDefinition[];
+      active: { id: string; label: string; mode: ApiAiSignalMode }[];
+    };
+    modeOptions: ApiAiModeOption[];
+  }>(
+    `/recruitment-ai/vacancies/${vacancyId}/criteria`,
+    { method: "GET" },
+    "Unable to load vacancy criteria.",
+  );
+}
+
+export async function updateVacancyAiCriteria(
+  vacancyId: string,
+  payload: { inheritCompany?: boolean; signals?: ApiVacancySignalOverride[] },
+) {
+  return apiFetch<{
+    vacancyId: string;
+    vacancyTitle: string;
+    override: ApiVacancyAiCriteria;
+    company: ApiCompanyAiCriteria;
+    resolved: {
+      baseScore: number;
+      source: "company" | "vacancy";
+      signals: ApiAiSignalDefinition[];
+      active: { id: string; label: string; mode: ApiAiSignalMode }[];
+    };
+    modeOptions: ApiAiModeOption[];
+  }>(
+    `/recruitment-ai/vacancies/${vacancyId}/criteria`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to save vacancy criteria.",
+  );
+}
+
+export async function resetVacancyAiCriteria(vacancyId: string) {
+  return apiFetch<{
+    vacancyId: string;
+    vacancyTitle: string;
+    override: ApiVacancyAiCriteria;
+    company: ApiCompanyAiCriteria;
+    resolved: {
+      baseScore: number;
+      source: "company" | "vacancy";
+      signals: ApiAiSignalDefinition[];
+      active: { id: string; label: string; mode: ApiAiSignalMode }[];
+    };
+    modeOptions: ApiAiModeOption[];
+  }>(
+    `/recruitment-ai/vacancies/${vacancyId}/criteria`,
+    { method: "DELETE" },
+    "Unable to reset vacancy criteria.",
+  );
+}
+
+export type ApiPayrollFrequency = "monthly" | "weekly" | "biweekly";
+export type ApiPayrollPayType = "monthly" | "daily" | "hourly" | "contract";
+export type ApiPayrollPopulation = "all" | "internal" | "outsourced";
+export type ApiPayrollOvertimeMode = "off" | "attendance_hours" | "multiplier";
+export type ApiPayrollAttendanceGate = "allow" | "warn" | "block";
+export type ApiPayrollApprovalMode = "single" | "prepare_then_approve";
+export type ApiPayComponentKind = "earning" | "deduction";
+export type ApiPayComponentCalculation =
+  | "employee_amount"
+  | "fixed"
+  | "percentage_of_basic";
+
+export type ApiPayrollPolicy = {
+  version: 1;
+  frequency: ApiPayrollFrequency;
+  cutOffDay: number;
+  paymentDay: number;
+  currency: string;
+  defaultPayType: ApiPayrollPayType;
+  defaultPopulation: ApiPayrollPopulation;
+  standardWorkDaysPerWeek: number;
+  standardHoursPerDay: number;
+  overtimeMode: ApiPayrollOvertimeMode;
+  overtimeMultiplier: number;
+  weekendOvertimeMultiplier: number;
+  attendanceGate: ApiPayrollAttendanceGate;
+  approvalMode: ApiPayrollApprovalMode;
+  allowReopenLocked: boolean;
+  payslipOnLock: boolean;
+  unpaidAttendanceStatuses: string[];
+  unpaidLeaveReducesPay: boolean;
+};
+
+export type ApiPayComponent = {
+  id: string;
+  code: string;
+  name: string;
+  kind: ApiPayComponentKind;
+  calculation: ApiPayComponentCalculation;
+  defaultAmount: number | null;
+  percentage: number | null;
+  isActive: boolean;
+  isSystem: boolean;
+  sortOrder: number;
+  taxable: boolean;
+  description: string;
+  updatedAt: string;
+};
+
+export type ApiPayrollOption = { value: string; label: string };
+
+export async function getPayrollPolicy() {
+  return apiFetch<{
+    policy: ApiPayrollPolicy;
+    defaults: ApiPayrollPolicy;
+    options: Record<string, ApiPayrollOption[]>;
+  }>("/payroll/policy", { method: "GET" }, "Unable to load payroll policy.");
+}
+
+export async function updatePayrollPolicy(payload: Partial<ApiPayrollPolicy>) {
+  return apiFetch<{
+    policy: ApiPayrollPolicy;
+    defaults: ApiPayrollPolicy;
+    options: Record<string, ApiPayrollOption[]>;
+  }>(
+    "/payroll/policy",
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to save payroll policy.",
+  );
+}
+
+export type ApiClientBillingModel =
+  | "per_employee_month"
+  | "fixed_fee"
+  | "hybrid"
+  | "placement";
+
+export type ApiClientBillingPolicy = {
+  version: 1;
+  currency: string;
+  invoicePrefix: string;
+  generationMode: "manual" | "automatic";
+  dueDays: number;
+  paymentTermsLabel: string;
+  taxMode: "off" | "exclusive" | "inclusive";
+  taxRate: number;
+  taxLabel: string;
+  approvalRequired: boolean;
+  defaultBillingModel: ApiClientBillingModel;
+  billableAttendanceStatuses: string[];
+  warnIfPayrollUnlocked: boolean;
+};
+
+export async function getClientBillingPolicy() {
+  return apiFetch<{
+    policy: ApiClientBillingPolicy;
+    defaults: ApiClientBillingPolicy;
+    options: Record<string, ApiPayrollOption[]>;
+  }>(
+    "/client-billing/policy",
+    { method: "GET" },
+    "Unable to load client billing policy.",
+  );
+}
+
+export async function updateClientBillingPolicy(
+  payload: Partial<ApiClientBillingPolicy>,
+) {
+  return apiFetch<{
+    policy: ApiClientBillingPolicy;
+    defaults: ApiClientBillingPolicy;
+    options: Record<string, ApiPayrollOption[]>;
+  }>(
+    "/client-billing/policy",
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to save client billing policy.",
+  );
+}
+
+export type ApiClientBillingPeriodStatus =
+  | "draft"
+  | "ready"
+  | "invoicing"
+  | "closed";
+
+export type ApiClientInvoiceStatus =
+  | "draft"
+  | "pending_approval"
+  | "approved"
+  | "issued"
+  | "partially_paid"
+  | "paid"
+  | "void"
+  | "overdue";
+
+export type ApiClientBillingPeriod = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  clientId: string | null;
+  payrollPeriodId: string | null;
+  currency: string;
+  status: ApiClientBillingPeriodStatus;
+  clientCount: number;
+  invoiceCount: number;
+  warningCount: number;
+  totalSubtotal: number;
+  totalTax: number;
+  totalAmount: number;
+  generatedAt: string | null;
+  notes: string;
+  createdByUserId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ApiClientInvoice = {
+  id: string;
+  billingPeriodId: string;
+  clientId: string;
+  clientName: string | null;
+  contractId: string | null;
+  invoiceNumber: string;
+  status: ApiClientInvoiceStatus;
+  currency: string;
+  billingModel: string;
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string | null;
+  paymentTermsLabel: string;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  amountPaid: number;
+  balanceDue: number;
+  taxMode: string;
+  taxRate: number;
+  taxLabel: string;
+  lineCount: number;
+  warnings: string[];
+  notes: string;
+  workflowId: string | null;
+  submittedAt: string | null;
+  submittedByUserId: string | null;
+  assignedTo: string | null;
+  approvedAt: string | null;
+  approvedByUserId: string | null;
+  issuedAt: string | null;
+  issuedByUserId: string | null;
+  voidedAt: string | null;
+  voidedByUserId: string | null;
+  voidReason: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ApiClientInvoiceLine = {
+  id: string;
+  sortOrder: number;
+  kind: "deployment" | "contract_fee" | "adjustment" | "tax";
+  description: string;
+  quantity: number;
+  unitAmount: number;
+  amount: number;
+  deploymentId: string | null;
+  employeeId: string | null;
+  contractId: string | null;
+  snapshot: Record<string, unknown>;
+};
+
+export async function listClientBillingPeriods(status?: string) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<{
+    items: ApiClientBillingPeriod[];
+    stats: {
+      total: number;
+      draft: number;
+      ready: number;
+      invoicing: number;
+      closed: number;
+    };
+  }>(
+    `/client-billing/periods${qs}`,
+    { method: "GET" },
+    "Unable to load billing periods.",
+  );
+}
+
+export async function createClientBillingPeriod(payload: {
+  name: string;
+  startDate: string;
+  endDate: string;
+  clientId?: string | null;
+  payrollPeriodId?: string | null;
+  currency?: string;
+  notes?: string;
+}) {
+  return apiFetch<ApiClientBillingPeriod>(
+    "/client-billing/periods",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to create billing period.",
+  );
+}
+
+export async function getClientBillingPeriod(periodId: string) {
+  return apiFetch<ApiClientBillingPeriod>(
+    `/client-billing/periods/${periodId}`,
+    { method: "GET" },
+    "Unable to load billing period.",
+  );
+}
+
+export async function deleteClientBillingPeriod(periodId: string) {
+  return apiFetch<{ id: string; deleted: boolean }>(
+    `/client-billing/periods/${periodId}`,
+    { method: "DELETE" },
+    "Unable to delete billing period.",
+  );
+}
+
+export async function generateClientBillingPeriod(periodId: string) {
+  return apiFetch<{
+    period: ApiClientBillingPeriod;
+    invoices: ApiClientInvoice[];
+    skippedLockedClients: string[];
+  }>(
+    `/client-billing/periods/${periodId}/generate`,
+    { method: "POST" },
+    "Unable to generate client invoices.",
+  );
+}
+
+export async function listClientBillingPeriodInvoices(periodId: string) {
+  return apiFetch<{
+    items: ApiClientInvoice[];
+    stats: Record<string, number>;
+  }>(
+    `/client-billing/periods/${periodId}/invoices`,
+    { method: "GET" },
+    "Unable to load period invoices.",
+  );
+}
+
+export async function listClientInvoices(params?: {
+  status?: string;
+  clientId?: string;
+  billingPeriodId?: string;
+  search?: string;
+}) {
+  const search = new URLSearchParams();
+  if (params?.status) search.set("status", params.status);
+  if (params?.clientId) search.set("clientId", params.clientId);
+  if (params?.billingPeriodId) {
+    search.set("billingPeriodId", params.billingPeriodId);
+  }
+  if (params?.search) search.set("search", params.search);
+  const qs = search.toString() ? `?${search.toString()}` : "";
+  return apiFetch<{
+    items: ApiClientInvoice[];
+    stats: Record<string, number>;
+  }>(
+    `/client-billing/invoices${qs}`,
+    { method: "GET" },
+    "Unable to load client invoices.",
+  );
+}
+
+export type ApiClientInvoiceIssuer = {
+  name: string;
+  tradingName: string | null;
+  logoUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
+  registrationNumber: string | null;
+  address: string | null;
+};
+
+export type ApiClientInvoiceBillTo = {
+  name: string | null;
+  registrationNumber: string | null;
+  address: string | null;
+};
+
+export type ApiClientInvoiceSignatory = {
+  userId: string;
+  name: string;
+  email: string;
+  jobTitle: string | null;
+  signatureUrl: string | null;
+};
+
+export type ApiClientInvoicePayment = {
+  id: string;
+  amount: number;
+  paidAt: string;
+  method: string;
+  reference: string | null;
+  notes: string;
+  recordedByUserId: string | null;
+  createdAt: string;
+};
+
+export type ApiClientInvoiceApprovalStep = {
+  id: string;
+  sortOrder: number;
+  role: string;
+  status: "completed" | "current" | "upcoming" | "rejected" | "skipped";
+  actorUserId: string | null;
+  actedAt: string | null;
+  note: string | null;
+};
+
+export async function getClientInvoice(invoiceId: string) {
+  return apiFetch<{
+    invoice: ApiClientInvoice;
+    lines: ApiClientInvoiceLine[];
+    payments: ApiClientInvoicePayment[];
+    approvalSteps: ApiClientInvoiceApprovalStep[];
+    issuer: ApiClientInvoiceIssuer;
+    billTo: ApiClientInvoiceBillTo;
+    signatory: ApiClientInvoiceSignatory | null;
+  }>(
+    `/client-billing/invoices/${invoiceId}`,
+    { method: "GET" },
+    "Unable to load client invoice.",
+  );
+}
+
+export async function submitClientInvoice(invoiceId: string) {
+  return getClientInvoiceAction(invoiceId, "submit", undefined, "Unable to submit invoice.");
+}
+
+export async function approveClientInvoice(
+  invoiceId: string,
+  note?: string,
+) {
+  return getClientInvoiceAction(
+    invoiceId,
+    "approve",
+    note ? { note } : {},
+    "Unable to approve invoice.",
+  );
+}
+
+export async function rejectClientInvoice(invoiceId: string, note: string) {
+  return getClientInvoiceAction(
+    invoiceId,
+    "reject",
+    { note },
+    "Unable to reject invoice.",
+  );
+}
+
+export async function issueClientInvoice(invoiceId: string) {
+  return getClientInvoiceAction(invoiceId, "issue", undefined, "Unable to issue invoice.");
+}
+
+export async function voidClientInvoice(invoiceId: string, reason: string) {
+  return getClientInvoiceAction(
+    invoiceId,
+    "void",
+    { reason },
+    "Unable to void invoice.",
+  );
+}
+
+export async function recordClientInvoicePayment(
+  invoiceId: string,
+  payload: {
+    amount: number;
+    paidAt: string;
+    method?: "bank_transfer" | "cash" | "cheque" | "other";
+    reference?: string;
+    notes?: string;
+  },
+) {
+  return apiFetch<{
+    invoice: ApiClientInvoice;
+    lines: ApiClientInvoiceLine[];
+    payments: ApiClientInvoicePayment[];
+    approvalSteps: ApiClientInvoiceApprovalStep[];
+    issuer: ApiClientInvoiceIssuer;
+    billTo: ApiClientInvoiceBillTo;
+    signatory: ApiClientInvoiceSignatory | null;
+  }>(
+    `/client-billing/invoices/${invoiceId}/payments`,
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to record payment.",
+  );
+}
+
+export async function refreshClientBillingOverdue() {
+  return apiFetch<{
+    scanned: number;
+    markedOverdue: number;
+    clearedOverdue: number;
+    asOf: string;
+  }>(
+    "/client-billing/overdue/refresh",
+    { method: "POST" },
+    "Unable to refresh overdue invoices.",
+  );
+}
+
+async function getClientInvoiceAction(
+  invoiceId: string,
+  action: "submit" | "approve" | "reject" | "issue" | "void",
+  body: Record<string, unknown> | undefined,
+  errorMessage: string,
+) {
+  return apiFetch<{
+    invoice: ApiClientInvoice;
+    lines: ApiClientInvoiceLine[];
+    payments: ApiClientInvoicePayment[];
+    approvalSteps: ApiClientInvoiceApprovalStep[];
+    issuer: ApiClientInvoiceIssuer;
+    billTo: ApiClientInvoiceBillTo;
+    signatory: ApiClientInvoiceSignatory | null;
+  }>(
+    `/client-billing/invoices/${invoiceId}/${action}`,
+    {
+      method: "POST",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    errorMessage,
+  );
+}
+
+export async function listPayComponents() {
+  return apiFetch<{
+    items: ApiPayComponent[];
+    stats: {
+      total: number;
+      active: number;
+      earnings: number;
+      deductions: number;
+    };
+  }>("/payroll/components", { method: "GET" }, "Unable to load pay components.");
+}
+
+export async function createPayComponent(payload: {
+  code: string;
+  name: string;
+  kind: ApiPayComponentKind;
+  calculation: ApiPayComponentCalculation;
+  defaultAmount?: number | null;
+  percentage?: number | null;
+  isActive?: boolean;
+  sortOrder?: number;
+  taxable?: boolean;
+  description?: string;
+}) {
+  return apiFetch<ApiPayComponent>(
+    "/payroll/components",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to create pay component.",
+  );
+}
+
+export async function updatePayComponent(
+  id: string,
+  payload: Partial<{
+    name: string;
+    kind: ApiPayComponentKind;
+    calculation: ApiPayComponentCalculation;
+    defaultAmount: number | null;
+    percentage: number | null;
+    isActive: boolean;
+    sortOrder: number;
+    taxable: boolean;
+    description: string;
+  }>,
+) {
+  return apiFetch<ApiPayComponent>(
+    `/payroll/components/${id}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to update pay component.",
+  );
+}
+
+export async function deletePayComponent(id: string) {
+  return apiFetch<{ id: string; deleted: boolean }>(
+    `/payroll/components/${id}`,
+    { method: "DELETE" },
+    "Unable to delete pay component.",
+  );
+}
+
+export async function getPayrollOverview() {
+  return apiFetch<{
+    policy: ApiPayrollPolicy;
+    components: {
+      items: ApiPayComponent[];
+      stats: {
+        total: number;
+        active: number;
+        earnings: number;
+        deductions: number;
+      };
+    };
+    structures: {
+      stats: {
+        totalEmployees: number;
+        ready: number;
+        missing: number;
+        withOverrides: number;
+      };
+    };
+    periods: {
+      stats: {
+        total: number;
+        draft: number;
+        review: number;
+        pendingApproval: number;
+        approved: number;
+        locked: number;
+      };
+    };
+    phase: { current: number; label: string; next: string };
+  }>("/payroll/overview", { method: "GET" }, "Unable to load payroll overview.");
+}
+
+export type ApiSalaryPayType = "monthly" | "daily" | "hourly" | "contract";
+
+export type ApiSalaryStructureLine = {
+  componentId: string;
+  amount: number;
+  code?: string | null;
+  name?: string;
+  kind?: ApiPayComponentKind | null;
+  calculation?: ApiPayComponentCalculation | null;
+};
+
+export type ApiSalaryStructure = {
+  id: string;
+  employeeId: string;
+  deploymentId: string | null;
+  scope: "employee" | "deployment";
+  payType: ApiSalaryPayType;
+  currency: string;
+  basicAmount: number;
+  lines: ApiSalaryStructureLine[];
+  effectiveFrom: string | null;
+  notes: string;
+  isActive: boolean;
+  payrollReady: boolean;
+  totals: {
+    basic: number;
+    earnings: number;
+    deductions: number;
+    estimatedNet: number;
+  };
+  updatedAt: string;
+};
+
+export type ApiSalaryStructureListItem = {
+  employeeId: string;
+  employeeNumber: string;
+  employeeName: string;
+  category: string;
+  jobTitle: string | null;
+  status: string;
+  structureId: string | null;
+  payType: ApiSalaryPayType | null;
+  currency: string | null;
+  basicAmount: number | null;
+  lineCount: number;
+  payrollReady: boolean;
+  readinessLabel: string;
+  updatedAt: string | null;
+  linesPreview: string[];
+};
+
+export async function listSalaryStructures(params?: {
+  search?: string;
+  ready?: "all" | "ready" | "missing";
+  category?: string;
+}) {
+  const query = new URLSearchParams();
+  if (params?.search) query.set("search", params.search);
+  if (params?.ready && params.ready !== "all") query.set("ready", params.ready);
+  if (params?.category) query.set("category", params.category);
+  const suffix = query.toString() ? `?${query}` : "";
+  return apiFetch<{
+    items: ApiSalaryStructureListItem[];
+    stats: {
+      totalEmployees: number;
+      ready: number;
+      missing: number;
+      withOverrides: number;
+    };
+  }>(
+    `/payroll/structures${suffix}`,
+    { method: "GET" },
+    "Unable to load salary structures.",
+  );
+}
+
+export async function getEmployeeSalaryStructure(employeeId: string) {
+  return apiFetch<{
+    employee: {
+      id: string;
+      employeeNumber: string;
+      name: string;
+      category: string;
+      jobTitle: string | null;
+      status: string;
+    };
+    structure: ApiSalaryStructure | null;
+    suggested: {
+      payType: ApiSalaryPayType;
+      currency: string;
+      components: Array<{
+        id: string;
+        code: string;
+        name: string;
+        kind: ApiPayComponentKind;
+        calculation: ApiPayComponentCalculation;
+        defaultAmount: number | null;
+        percentage: number | null;
+      }>;
+    };
+    deployments: Array<{
+      id: string;
+      clientName: string | null;
+      jobTitle: string | null;
+      status: string;
+      salaryAmount: number | null;
+      override: ApiSalaryStructure | null;
+    }>;
+  }>(
+    `/payroll/structures/employees/${employeeId}`,
+    { method: "GET" },
+    "Unable to load employee salary structure.",
+  );
+}
+
+export async function upsertEmployeeSalaryStructure(
+  employeeId: string,
+  payload: {
+    payType: ApiSalaryPayType;
+    currency?: string;
+    basicAmount: number;
+    lines: Array<{ componentId: string; amount: number }>;
+    effectiveFrom?: string | null;
+    notes?: string;
+    isActive?: boolean;
+  },
+) {
+  return apiFetch<ApiSalaryStructure>(
+    `/payroll/structures/employees/${employeeId}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    "Unable to save salary structure.",
+  );
+}
+
+export async function deleteEmployeeSalaryStructure(employeeId: string) {
+  return apiFetch<{ employeeId: string; deleted: boolean }>(
+    `/payroll/structures/employees/${employeeId}`,
+    { method: "DELETE" },
+    "Unable to delete salary structure.",
+  );
+}
+
+export async function upsertDeploymentSalaryStructure(
+  deploymentId: string,
+  payload: {
+    payType: ApiSalaryPayType;
+    currency?: string;
+    basicAmount: number;
+    lines: Array<{ componentId: string; amount: number }>;
+    effectiveFrom?: string | null;
+    notes?: string;
+    isActive?: boolean;
+  },
+) {
+  return apiFetch<ApiSalaryStructure>(
+    `/payroll/structures/deployments/${deploymentId}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    "Unable to save deployment salary override.",
+  );
+}
+
+export async function deleteDeploymentSalaryStructure(deploymentId: string) {
+  return apiFetch<{ deploymentId: string; deleted: boolean }>(
+    `/payroll/structures/deployments/${deploymentId}`,
+    { method: "DELETE" },
+    "Unable to delete deployment salary override.",
+  );
+}
+
+export type ApiPayrollPeriodStatus =
+  | "draft"
+  | "review"
+  | "pending_approval"
+  | "approved"
+  | "locked";
+
+export type ApiPayrollApprovalStep = {
+  id: string;
+  sortOrder: number;
+  role: string;
+  status: "completed" | "current" | "upcoming" | "rejected" | "skipped";
+  actorUserId: string | null;
+  actedAt: string | null;
+  note: string | null;
+};
+
+export type ApiPayrollPeriod = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  population: string;
+  clientId: string | null;
+  locationId: string | null;
+  currency: string;
+  status: ApiPayrollPeriodStatus;
+  employeeCount: number;
+  includedCount: number;
+  warningCount: number;
+  totals: { gross: number; deductions: number; net: number };
+  notes: string;
+  workflowId?: string | null;
+  assignedTo?: string | null;
+  submittedAt?: string | null;
+  approvedAt?: string | null;
+  lockedAt?: string | null;
+  approvalSteps?: ApiPayrollApprovalStep[];
+  generatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ApiPayrollPayslip = {
+  id: string;
+  number: string;
+  periodId: string;
+  periodName: string | null;
+  employeeId: string;
+  employeeName: string;
+  employeeNumber: string;
+  currency: string;
+  netPay: number;
+  paymentStatus: "unpaid" | "partial" | "paid";
+  createdAt: string;
+  snapshot?: {
+    company: {
+      name: string;
+      tradingName: string | null;
+      logoUrl: string | null;
+    };
+    employee: {
+      id: string;
+      employeeNumber: string;
+      name: string;
+      jobTitle: string | null;
+      category: string | null;
+    };
+    period: {
+      id: string;
+      name: string;
+      startDate: string;
+      endDate: string;
+      currency: string;
+    };
+    lines: Array<{
+      componentId: string | null;
+      code: string;
+      name: string;
+      kind: "earning" | "deduction";
+      amount: number;
+      source: string;
+    }>;
+    totals: {
+      basic: number;
+      gross: number;
+      deductions: number;
+      net: number;
+    };
+    paymentStatus: "unpaid" | "partial" | "paid";
+    attendanceSummary: {
+      daysInPeriod: number;
+      workDaysExpected: number;
+      presentDays: number;
+      lateDays: number;
+      absentDays: number;
+      leaveDays: number;
+      dayOffDays: number;
+      unpaidDays: number;
+      overtimeHours: number;
+      daysWithRecord: number;
+    } | null;
+    payType: ApiSalaryPayType | null;
+  };
+  period?: {
+    id: string;
+    name: string;
+    startDate: string;
+    endDate: string;
+    status: ApiPayrollPeriodStatus;
+    lockedAt: string | null;
+  } | null;
+};
+
+export type ApiPayrollRecord = {
+  id: string;
+  periodId: string;
+  employeeId: string;
+  employeeNumber: string;
+  employeeName: string;
+  category: string | null;
+  deploymentId: string | null;
+  status: "included" | "excluded" | "skipped";
+  payType: ApiSalaryPayType | null;
+  currency: string;
+  basicAmount: number;
+  grossEarnings: number;
+  totalDeductions: number;
+  netPay: number;
+  warningCount: number;
+  warnings: string[];
+  attendanceSummary: {
+    daysInPeriod: number;
+    workDaysExpected: number;
+    presentDays: number;
+    lateDays: number;
+    absentDays: number;
+    leaveDays: number;
+    dayOffDays: number;
+    unpaidDays: number;
+    overtimeHours: number;
+    daysWithRecord: number;
+  } | null;
+  adjustmentReason?: string;
+  adjustedAt?: string | null;
+  paymentStatus?: "unpaid" | "partial" | "paid";
+  paidAt?: string | null;
+  paymentNote?: string;
+  lines?: Array<{
+    componentId: string | null;
+    code: string;
+    name: string;
+    kind: "earning" | "deduction";
+    amount: number;
+    source: string;
+  }>;
+  structureSnapshot?: {
+    structureId: string | null;
+    deploymentId: string | null;
+    payType: ApiSalaryPayType;
+    currency: string;
+    basicAmount: number;
+    lines: Array<{ componentId: string; amount: number }>;
+  } | null;
+};
+
+export async function listPayrollPeriods(status?: string) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<{
+    items: ApiPayrollPeriod[];
+    stats: {
+      total: number;
+      draft: number;
+      review: number;
+      pendingApproval: number;
+      approved: number;
+      locked: number;
+    };
+  }>(
+    `/payroll/periods${query}`,
+    { method: "GET" },
+    "Unable to load payroll periods.",
+  );
+}
+
+export async function createPayrollPeriod(payload: {
+  name: string;
+  startDate: string;
+  endDate: string;
+  population?: "all" | "internal" | "outsourced";
+  clientId?: string | null;
+  locationId?: string | null;
+  currency?: string;
+  notes?: string;
+}) {
+  return apiFetch<ApiPayrollPeriod>(
+    "/payroll/periods",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to create payroll period.",
+  );
+}
+
+export async function getPayrollPeriod(periodId: string) {
+  return apiFetch<ApiPayrollPeriod>(
+    `/payroll/periods/${periodId}`,
+    { method: "GET" },
+    "Unable to load payroll period.",
+  );
+}
+
+export async function deletePayrollPeriod(periodId: string) {
+  return apiFetch<{ id: string; deleted: boolean }>(
+    `/payroll/periods/${periodId}`,
+    { method: "DELETE" },
+    "Unable to delete payroll period.",
+  );
+}
+
+export async function generatePayrollPeriod(periodId: string) {
+  return apiFetch<{
+    period: ApiPayrollPeriod;
+    generated: {
+      employees: number;
+      included: number;
+      skipped: number;
+      withWarnings: number;
+    };
+  }>(
+    `/payroll/periods/${periodId}/generate`,
+    { method: "POST" },
+    "Unable to generate payroll period.",
+  );
+}
+
+export async function listPayrollPeriodRecords(
+  periodId: string,
+  params?: { search?: string; warnings?: string },
+) {
+  const query = new URLSearchParams();
+  if (params?.search) query.set("search", params.search);
+  if (params?.warnings) query.set("warnings", params.warnings);
+  const suffix = query.toString() ? `?${query}` : "";
+  return apiFetch<{
+    items: ApiPayrollRecord[];
+    stats: {
+      total: number;
+      included: number;
+      skipped: number;
+      withWarnings: number;
+    };
+  }>(
+    `/payroll/periods/${periodId}/records${suffix}`,
+    { method: "GET" },
+    "Unable to load payroll records.",
+  );
+}
+
+export async function getPayrollPeriodRecord(
+  periodId: string,
+  recordId: string,
+) {
+  return apiFetch<ApiPayrollRecord>(
+    `/payroll/periods/${periodId}/records/${recordId}`,
+    { method: "GET" },
+    "Unable to load payroll record.",
+  );
+}
+
+export async function adjustPayrollPeriodRecord(
+  periodId: string,
+  recordId: string,
+  payload: {
+    lines: Array<{
+      componentId?: string | null;
+      code: string;
+      name: string;
+      kind: "earning" | "deduction";
+      amount: number;
+      source?: string;
+    }>;
+    reason: string;
+  },
+) {
+  return apiFetch<{ record: ApiPayrollRecord; period: ApiPayrollPeriod }>(
+    `/payroll/periods/${periodId}/records/${recordId}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to adjust payroll record.",
+  );
+}
+
+export async function setPayrollPeriodRecordStatus(
+  periodId: string,
+  recordId: string,
+  payload: { status: "included" | "excluded"; reason: string },
+) {
+  return apiFetch<{ record: ApiPayrollRecord; period: ApiPayrollPeriod }>(
+    `/payroll/periods/${periodId}/records/${recordId}/status`,
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to update record status.",
+  );
+}
+
+export async function recalculatePayrollPeriodRecord(
+  periodId: string,
+  recordId: string,
+) {
+  return apiFetch<{ record: ApiPayrollRecord; period: ApiPayrollPeriod }>(
+    `/payroll/periods/${periodId}/records/${recordId}/recalculate`,
+    { method: "POST" },
+    "Unable to recalculate payroll record.",
+  );
+}
+
+export async function getPayrollPeriodVariance(periodId: string) {
+  return apiFetch<{
+    period: ApiPayrollPeriod;
+    previous: ApiPayrollPeriod | null;
+    totals: {
+      currentNet: number;
+      previousNet: number | null;
+      deltaNet: number | null;
+      deltaPercent: number | null;
+    };
+    employees: Array<{
+      employeeId: string;
+      employeeName: string;
+      employeeNumber: string;
+      currentNet: number;
+      previousNet: number | null;
+      deltaNet: number | null;
+    }>;
+  }>(
+    `/payroll/periods/${periodId}/variance`,
+    { method: "GET" },
+    "Unable to load payroll variance.",
+  );
+}
+
+export async function listPayrollPeriodAudit(periodId: string) {
+  return apiFetch<{
+    items: Array<{
+      id: string;
+      action: string;
+      title: string;
+      detail: string;
+      createdAt: string;
+      actorName: string | null;
+      metadata?: Record<string, unknown>;
+    }>;
+  }>(
+    `/payroll/periods/${periodId}/audit`,
+    { method: "GET" },
+    "Unable to load payroll audit.",
+  );
+}
+
+export async function submitPayrollPeriod(periodId: string) {
+  return apiFetch<ApiPayrollPeriod>(
+    `/payroll/periods/${periodId}/submit`,
+    { method: "POST" },
+    "Unable to submit payroll period.",
+  );
+}
+
+export async function approvePayrollPeriod(
+  periodId: string,
+  payload?: { note?: string },
+) {
+  return apiFetch<ApiPayrollPeriod>(
+    `/payroll/periods/${periodId}/approve`,
+    { method: "POST", body: JSON.stringify(payload ?? {}) },
+    "Unable to approve payroll period.",
+  );
+}
+
+export async function rejectPayrollPeriod(
+  periodId: string,
+  payload: { note: string },
+) {
+  return apiFetch<ApiPayrollPeriod>(
+    `/payroll/periods/${periodId}/reject`,
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to reject payroll period.",
+  );
+}
+
+export async function updatePayrollRecordPayment(
+  periodId: string,
+  recordId: string,
+  payload: {
+    paymentStatus: "unpaid" | "partial" | "paid";
+    paymentNote?: string;
+  },
+) {
+  return apiFetch<{ record: ApiPayrollRecord; period: ApiPayrollPeriod }>(
+    `/payroll/periods/${periodId}/records/${recordId}/payment`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    "Unable to update payment status.",
+  );
+}
+
+export async function bulkUpdatePayrollPayments(
+  periodId: string,
+  payload: {
+    recordIds: string[];
+    paymentStatus: "unpaid" | "partial" | "paid";
+    paymentNote?: string;
+  },
+) {
+  return apiFetch<{
+    updated: number;
+    paymentStatus: string;
+    period: ApiPayrollPeriod;
+  }>(
+    `/payroll/periods/${periodId}/payments/bulk`,
+    { method: "POST", body: JSON.stringify(payload) },
+    "Unable to update payment statuses.",
+  );
+}
+
+export async function lockPayrollPeriod(periodId: string) {
+  return apiFetch<{ period: ApiPayrollPeriod; payslipsCreated: number }>(
+    `/payroll/periods/${periodId}/lock`,
+    { method: "POST" },
+    "Unable to lock payroll period.",
+  );
+}
+
+export async function generatePayrollPayslips(periodId: string) {
+  return apiFetch<{
+    period: ApiPayrollPeriod;
+    created: number;
+    skipped: number;
+  }>(
+    `/payroll/periods/${periodId}/payslips/generate`,
+    { method: "POST" },
+    "Unable to generate payslips.",
+  );
+}
+
+export async function listPayrollPeriodPayslips(periodId: string) {
+  return apiFetch<{
+    items: ApiPayrollPayslip[];
+    stats: { total: number; netTotal: number };
+  }>(
+    `/payroll/periods/${periodId}/payslips`,
+    { method: "GET" },
+    "Unable to load payslips.",
+  );
+}
+
+export async function getPayrollPayslip(payslipId: string) {
+  return apiFetch<ApiPayrollPayslip>(
+    `/payroll/payslips/${payslipId}`,
+    { method: "GET" },
+    "Unable to load payslip.",
+  );
+}
+
+export async function listMyPayslips() {
+  return apiFetch<{ items: ApiPayrollPayslip[] }>(
+    "/payroll/me/payslips",
+    { method: "GET" },
+    "Unable to load your payslips.",
+  );
+}
+
+export async function getMyPayslip(payslipId: string) {
+  return apiFetch<ApiPayrollPayslip>(
+    `/payroll/me/payslips/${payslipId}`,
+    { method: "GET" },
+    "Unable to load payslip.",
   );
 }
 

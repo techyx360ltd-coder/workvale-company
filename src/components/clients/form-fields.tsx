@@ -112,14 +112,19 @@ export function FieldSelect({
   required?: boolean;
   value: string;
   onChange: (value: string) => void;
-  options: readonly string[];
+  options: readonly string[] | readonly { value: string; label: string }[];
   placeholder?: string;
   disabled?: boolean;
   hint?: string;
   searchable?: boolean;
   searchPlaceholder?: string;
 }) {
-  const enableSearch = searchable ?? options.length > 12;
+  const normalized = options.map((option) =>
+    typeof option === "string"
+      ? { value: option, label: option }
+      : option,
+  );
+  const enableSearch = searchable ?? normalized.length > 12;
   return (
     <div>
       <FieldLabel required={required}>{label}</FieldLabel>
@@ -130,7 +135,7 @@ export function FieldSelect({
         disabled={disabled}
         searchable={enableSearch}
         searchPlaceholder={searchPlaceholder}
-        options={options.map((option) => ({ value: option, label: option }))}
+        options={normalized}
       />
       {hint ? <p className="mt-1.5 text-xs text-muted">{hint}</p> : null}
     </div>

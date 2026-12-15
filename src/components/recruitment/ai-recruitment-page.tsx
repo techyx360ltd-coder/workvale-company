@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
@@ -12,49 +20,69 @@ import {
 } from "@/components/ui/row-actions-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
+  applyAiDraft,
+  askAiAssistant,
+  generateAiDraft,
+  listAiDrafts,
+  listAiMatches,
+  runAiScoring,
+  updateAiDraft,
+  type ApiAiDraft,
+  type ApiAiDraftKind,
+  type ApiAiFit,
+  type ApiAiMatch,
+  type ApiAiVacancyOption,
+} from "@/lib/api";
+import {
+  CompanyCriteriaModal,
+  VacancyCriteriaModal,
+} from "@/components/recruitment/ai-criteria-modals";
+import {
   aiRecruitmentTabs,
   assistantPrompts,
-  assistantReply,
-  demoAiDrafts,
-  demoAiMatches,
-  draftKindOptions,
-  matchFitOptions,
   openingAssistantMessage,
-  type AiDraft,
-  type AiDraftKind,
-  type AiDraftStatus,
-  type AiMatch,
   type AiRecruitmentTab,
   type AssistantMessage,
-  type MatchFit,
 } from "@/lib/demo-ai-recruitment";
 import { toast } from "@/lib/toast";
 
-function FitPill({ fit }: { fit: MatchFit }) {
-  const styles: Record<MatchFit, string> = {
-    Strong: "bg-primary-soft text-primary",
-    Review: "bg-[#fff4e5] text-warning",
-    Low: "bg-[#fdecee] text-danger",
+const draftKindOptions: { value: ApiAiDraftKind; label: string }[] = [
+  { value: "job_description", label: "Job description" },
+  { value: "interview_kit", label: "Interview kit" },
+  { value: "offer_outline", label: "Offer outline" },
+  { value: "screening_note", label: "Screening note" },
+];
+
+function FitPill({ fit }: { fit: ApiAiFit }) {
+  const styles: Record<ApiAiFit, string> = {
+    strong: "bg-primary-soft text-primary",
+    review: "bg-[#fff4e5] text-warning",
+    low: "bg-[#fdecee] text-danger",
+  };
+  const labels: Record<ApiAiFit, string> = {
+    strong: "Strong",
+    review: "Review",
+    low: "Low",
   };
   return (
     <span
       className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[fit]}`}
     >
-      {fit}
+      {labels[fit]}
     </span>
   );
 }
 
-function DraftStatusPill({ status }: { status: AiDraftStatus }) {
-  const styles: Record<AiDraftStatus, string> = {
-    Ready: "bg-primary-soft text-primary",
-    "Needs review": "bg-[#fff4e5] text-warning",
-  };
+function DraftStatusPill({ status }: { status: ApiAiDraft["status"] }) {
   return (
     <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
+      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
+        status === "ready"
+          ? "bg-primary-soft text-primary"
+          : "bg-[#fff4e5] text-warning"
+      }`}
     >
-      {status}
+      {status === "ready" ? "Ready" : "Needs review"}
     </span>
   );
 }
@@ -71,32 +99,86 @@ function Avatar({ initials, accent }: { initials: string; accent: string }) {
 }
 
 export function AiRecruitmentPage() {
+  const router = useRouter();
   const { openSidebar } = useDashboardShell();
   const [tab, setTab] = useState<AiRecruitmentTab>("shortlist");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
   const [vacancyFocus, setVacancyFocus] = useState("all");
-  const [fitFilter, setFitFilter] = useState<MatchFit | "all">("all");
-  const [kindFilter, setKindFilter] = useState<AiDraftKind | "all">("all");
+  const [fitFilter, setFitFilter] = useState<ApiAiFit | "all">("all");
+  const [kindFilter, setKindFilter] = useState<ApiAiDraftKind | "all">("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
-  const [matches] = useState(demoAiMatches);
-  const [drafts, setDrafts] = useState(demoAiDrafts);
+  const [matches, setMatches] = useState<ApiAiMatch[]>([]);
+  const [drafts, setDrafts] = useState<ApiAiDraft[]>([]);
+  const [vacancies, setVacancies] = useState<ApiAiVacancyOption[]>([]);
+  const [stats, setStats] = useState({
+    roles: 0,
+    strong: 0,
+    review: 0,
+    ready: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [scoring, setScoring] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [messages, setMessages] = useState<AssistantMessage[]>([
     openingAssistantMessage,
   ]);
   const [prompt, setPrompt] = useState("");
-  const [detail, setDetail] = useState<AiMatch | null>(null);
-  const [preview, setPreview] = useState<AiDraft | null>(null);
+  const [detail, setDetail] = useState<ApiAiMatch | null>(null);
+  const [preview, setPreview] = useState<ApiAiDraft | null>(null);
+  const [compose, setCompose] = useState(false);
+  const [companyCriteriaOpen, setCompanyCriteriaOpen] = useState(false);
+  const [vacancyCriteriaOpen, setVacancyCriteriaOpen] = useState(false);
   const [pinned, setPinned] = useState<string[]>([]);
 
-  const vacancies = useMemo(() => {
-    return Array.from(new Set(matches.map((row) => row.vacancyTitle))).sort();
-  }, [matches]);
+  const refresh = useCallback(async (vacancyId?: string) => {
+    const focus = vacancyId === undefined ? undefined : vacancyId || undefined;
+    const id = vacancyFocus !== "all" ? vacancyFocus : focus;
+    const [matchRes, draftRes] = await Promise.all([
+      listAiMatches(id === "all" || !id ? undefined : id),
+      listAiDrafts(
+        id && id !== "all" ? { vacancyId: id } : undefined,
+      ),
+    ]);
+    setMatches(matchRes.items);
+    setVacancies(matchRes.vacancies);
+    setDrafts(draftRes.items);
+    setStats({
+      roles: matchRes.stats.roles,
+      strong: matchRes.stats.strong,
+      review: matchRes.stats.review,
+      ready: draftRes.stats.ready,
+    });
+  }, [vacancyFocus]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        await refresh();
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(
+            "Unable to load assistant",
+            error instanceof Error ? error.message : "Please try again.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [refresh]);
 
   const filteredMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
     return matches.filter((row) => {
-      if (vacancyFocus !== "all" && row.vacancyTitle !== vacancyFocus) return false;
       if (fitFilter !== "all" && row.fit !== fitFilter) return false;
       if (!q) return true;
       return (
@@ -106,21 +188,20 @@ export function AiRecruitmentPage() {
         (row.clientCompany?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [matches, search, vacancyFocus, fitFilter]);
+  }, [matches, search, fitFilter]);
 
   const filteredDrafts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return drafts.filter((row) => {
       if (kindFilter !== "all" && row.kind !== kindFilter) return false;
-      if (vacancyFocus !== "all" && row.vacancyTitle !== vacancyFocus) return false;
       if (!q) return true;
       return (
         row.title.toLowerCase().includes(q) ||
-        row.kind.toLowerCase().includes(q) ||
+        row.kindLabel.toLowerCase().includes(q) ||
         row.vacancyTitle.toLowerCase().includes(q)
       );
     });
-  }, [drafts, search, kindFilter, vacancyFocus]);
+  }, [drafts, search, kindFilter]);
 
   const list = tab === "drafts" ? filteredDrafts : filteredMatches;
   const paged = useMemo(() => {
@@ -128,19 +209,26 @@ export function AiRecruitmentPage() {
     return list.slice(start, start + pageSize);
   }, [list, page, pageSize]);
 
-  const stats = useMemo(() => {
-    const roles = new Set(matches.map((row) => row.vacancyTitle)).size;
-    const strong = matches.filter(
-      (row) => row.fit === "Strong" && row.stage !== "Hired",
-    ).length;
-    const review = matches.filter((row) => row.fit === "Review").length;
-    const ready = drafts.filter((row) => row.status === "Ready").length;
-    return { roles, strong, review, ready };
-  }, [matches, drafts]);
-
   useEffect(() => {
     setPage(1);
   }, [tab, search, vacancyFocus, fitFilter, kindFilter, pageSize]);
+
+  useEffect(() => {
+    function onDocClick(event: MouseEvent) {
+      if (!moreRef.current?.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMoreOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 
   function exportCsv() {
     const header = [
@@ -157,8 +245,8 @@ export function AiRecruitmentPage() {
         row.candidateName,
         row.vacancyTitle,
         row.clientCompany ?? "Internal",
-        row.stage,
-        row.fit,
+        row.stageLabel,
+        row.fitLabel,
         String(row.score),
         row.reason,
       ]
@@ -179,26 +267,82 @@ export function AiRecruitmentPage() {
     toast.success("Export ready", "Your shortlist CSV download has started.");
   }
 
-  function ask(text: string) {
+  async function handleScore() {
+    setScoring(true);
+    try {
+      const result = await runAiScoring(
+        vacancyFocus !== "all" ? vacancyFocus : undefined,
+      );
+      setMatches(result.items);
+      setVacancies(result.vacancies);
+      setStats((prev) => ({
+        ...prev,
+        roles: result.stats.roles,
+        strong: result.stats.strong,
+        review: result.stats.review,
+      }));
+      toast.success(
+        "Scoring complete",
+        `${result.scored} candidate${result.scored === 1 ? "" : "s"} updated.`,
+      );
+    } catch (error) {
+      toast.error(
+        "Scoring failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setScoring(false);
+    }
+  }
+
+  async function ask(text: string, candidateId?: string) {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    const result = assistantReply(trimmed, vacancyFocus);
+    if (!trimmed || asking) return;
+    setAsking(true);
     const stamp = Date.now();
     setMessages((current) => [
       ...current,
       { id: `u-${stamp}`, role: "user", text: trimmed },
-      { id: `a-${stamp}`, role: "assistant", text: result.text },
     ]);
-    if (result.draft) {
-      const draft: AiDraft = { id: `d-${stamp}`, ...result.draft };
-      setDrafts((current) => [draft, ...current]);
-      toast.success("Draft saved", "Open the Drafts tab to review it.");
-    }
     setPrompt("");
     setTab("assistant");
+    try {
+      const result = await askAiAssistant({
+        prompt: trimmed,
+        vacancyId: vacancyFocus !== "all" ? vacancyFocus : undefined,
+        candidateId,
+      });
+      setMessages((current) => [
+        ...current,
+        { id: `a-${stamp}`, role: "assistant", text: result.text },
+      ]);
+      if (result.draft) {
+        setDrafts((current) => [result.draft!, ...current]);
+        setStats((prev) => ({
+          ...prev,
+          ready:
+            result.draft!.status === "ready" ? prev.ready + 1 : prev.ready,
+        }));
+        toast.success("Draft saved", "Open the Drafts tab to review it.");
+      }
+    } catch (error) {
+      setMessages((current) => [
+        ...current,
+        {
+          id: `a-${stamp}`,
+          role: "assistant",
+          text:
+            error instanceof Error
+              ? error.message
+              : "I could not answer that just now.",
+        },
+      ]);
+    } finally {
+      setAsking(false);
+    }
   }
 
-  function pin(row: AiMatch) {
+  function pin(row: ApiAiMatch) {
     setPinned((current) =>
       current.includes(row.id)
         ? current.filter((id) => id !== row.id)
@@ -210,19 +354,26 @@ export function AiRecruitmentPage() {
     );
   }
 
-  function markDraft(row: AiDraft) {
-    setDrafts((current) =>
-      current.map((item) =>
-        item.id === row.id ? { ...item, status: "Ready" } : item,
-      ),
-    );
-    setPreview((current) =>
-      current?.id === row.id ? { ...current, status: "Ready" } : current,
-    );
-    toast.success("Draft marked ready", row.title);
+  async function markDraft(row: ApiAiDraft) {
+    try {
+      const updated = await updateAiDraft(row.id, { status: "ready" });
+      setDrafts((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setPreview((current) =>
+        current?.id === updated.id ? updated : current,
+      );
+      setStats((prev) => ({ ...prev, ready: prev.ready + 1 }));
+      toast.success("Draft marked ready", row.title);
+    } catch (error) {
+      toast.error(
+        "Unable to update draft",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
-  async function copyDraft(row: AiDraft) {
+  async function copyDraft(row: ApiAiDraft) {
     try {
       await navigator.clipboard.writeText(row.body);
       toast.success("Copied", row.title);
@@ -231,39 +382,90 @@ export function AiRecruitmentPage() {
     }
   }
 
-  function matchActions(row: AiMatch): RowActionItem[] {
+  async function applyDraft(row: ApiAiDraft) {
+    try {
+      const result = await applyAiDraft(row.id);
+      setDrafts((current) =>
+        current.map((item) =>
+          item.id === result.draft.id ? result.draft : item,
+        ),
+      );
+      setPreview((current) =>
+        current?.id === result.draft.id ? result.draft : current,
+      );
+      toast.success(
+        result.applied === "vacancy"
+          ? "Applied to vacancy"
+          : "Added to candidate notes",
+        row.title,
+      );
+    } catch (error) {
+      toast.error(
+        "Unable to apply draft",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  function matchActions(row: ApiAiMatch): RowActionItem[] {
     return [
       { label: "View reasoning", onClick: () => setDetail(row) },
       {
-        label: pinned.includes(row.id) ? "Remove from shortlist" : "Add to shortlist",
+        label: pinned.includes(row.id)
+          ? "Remove from shortlist"
+          : "Add to shortlist",
         onClick: () => pin(row),
       },
       {
         label: "Interview questions",
         separatorBefore: true,
         onClick: () =>
-          ask(`Write five interview questions for ${row.candidateName}`),
+          void ask(
+            `Write five interview questions for ${row.candidateName}`,
+            row.id,
+          ),
+      },
+      {
+        label: "Screening note",
+        onClick: () =>
+          void ask(`Draft a screening note for ${row.candidateName}`, row.id),
       },
     ];
   }
 
-  function draftActions(row: AiDraft): RowActionItem[] {
+  function draftActions(row: ApiAiDraft): RowActionItem[] {
     const items: RowActionItem[] = [
       { label: "Preview", onClick: () => setPreview(row) },
       { label: "Copy", onClick: () => void copyDraft(row) },
     ];
-    if (row.status !== "Ready") {
+    if (
+      row.kind === "job_description" ||
+      row.kind === "screening_note" ||
+      row.kind === "offer_outline"
+    ) {
+      items.push({
+        label:
+          row.kind === "job_description"
+            ? "Apply to vacancy"
+            : "Add to candidate notes",
+        separatorBefore: true,
+        onClick: () => void applyDraft(row),
+      });
+    }
+    if (row.status !== "ready") {
       items.push({
         label: "Mark ready",
         separatorBefore: true,
-        onClick: () => markDraft(row),
+        onClick: () => void markDraft(row),
       });
     }
     return items;
   }
 
   const focusLabel =
-    vacancyFocus === "all" ? "All open roles" : vacancyFocus;
+    vacancyFocus === "all"
+      ? "All open roles"
+      : vacancies.find((v) => v.id === vacancyFocus)?.title ?? "Selected role";
 
   return (
     <>
@@ -282,38 +484,85 @@ export function AiRecruitmentPage() {
               kits for client sites and internal seats.
             </p>
           </div>
-          <div className="flex shrink-0 flex-nowrap items-center gap-2 overflow-x-auto">
-            <Link
-              href="/job-vacancies"
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              Vacancies
-            </Link>
-            <Link
-              href="/candidates"
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              Candidates
-            </Link>
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                toast.info(
-                  "Scoring queued",
-                  "Live pipeline scoring will run once the assistant is connected.",
-                )
-              }
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+              disabled={scoring}
+              onClick={() => void handleScore()}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
             >
-              Run scoring
+              {scoring ? "Scoring…" : "Run scoring"}
             </button>
-            <button
-              type="button"
-              onClick={exportCsv}
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-            >
-              Export
-            </button>
+            <div className="relative" ref={moreRef}>
+              <button
+                type="button"
+                onClick={() => setMoreOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+              >
+                More
+              </button>
+              {moreOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-xl border border-border bg-white py-1 shadow-[0_12px_30px_rgba(5,28,61,0.12)]"
+                >
+                  <MoreItem
+                    label="New draft"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setCompose(true);
+                    }}
+                  />
+                  <MoreItem
+                    label="Export shortlist"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      exportCsv();
+                    }}
+                  />
+                  <div className="my-1 border-t border-border" />
+                  <MoreItem
+                    label="Company criteria"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setCompanyCriteriaOpen(true);
+                    }}
+                  />
+                  <MoreItem
+                    label="Vacancy criteria"
+                    disabled={vacancyFocus === "all"}
+                    onClick={() => {
+                      if (vacancyFocus === "all") {
+                        toast.info(
+                          "Select a vacancy",
+                          "Choose a vacancy in the filters, then open Vacancy criteria.",
+                        );
+                        return;
+                      }
+                      setMoreOpen(false);
+                      setVacancyCriteriaOpen(true);
+                    }}
+                  />
+                  <div className="my-1 border-t border-border" />
+                  <MoreItem
+                    label="Vacancies"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      router.push("/job-vacancies");
+                    }}
+                  />
+                  <MoreItem
+                    label="Candidates"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      router.push("/candidates");
+                    }}
+                  />
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -321,7 +570,7 @@ export function AiRecruitmentPage() {
           <StatCard
             label="Roles scored"
             value={String(stats.roles)}
-            hint="Vacancies in this preview"
+            hint="Open vacancies in scope"
             tone="muted"
           />
           <StatCard
@@ -369,27 +618,47 @@ export function AiRecruitmentPage() {
               focusLabel={focusLabel}
               vacancyFocus={vacancyFocus}
               vacancies={vacancies}
+              asking={asking}
               onVacancyChange={setVacancyFocus}
               onPromptChange={setPrompt}
-              onAsk={ask}
+              onAsk={(text) => void ask(text)}
             />
           ) : (
             <>
               <div className="space-y-3 border-b border-border px-4 py-4 sm:px-5">
-                <label className="relative block">
-                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder={
-                      tab === "drafts"
-                        ? "Search drafts"
-                        : "Search candidate, vacancy, or reason"
-                    }
-                    className="h-11 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-                  />
-                </label>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <label className="relative block min-w-0 flex-1">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder={
+                        tab === "drafts"
+                          ? "Search drafts"
+                          : "Search candidate, vacancy, or reason"
+                      }
+                      className="h-11 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+                    />
+                  </label>
+                  {tab === "drafts" ? (
+                    <button
+                      type="button"
+                      onClick={() => setCompose(true)}
+                      className="shrink-0 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+                    >
+                      New draft
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={exportCsv}
+                      className="shrink-0 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+                    >
+                      Export
+                    </button>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <CustomSelect
                     label="Vacancy"
@@ -397,7 +666,12 @@ export function AiRecruitmentPage() {
                     onChange={setVacancyFocus}
                     options={[
                       { value: "all", label: "All vacancies" },
-                      ...vacancies.map((name) => ({ value: name, label: name })),
+                      ...vacancies.map((row) => ({
+                        value: row.id,
+                        label: row.clientCompany
+                          ? `${row.title} · ${row.clientCompany}`
+                          : row.title,
+                      })),
                     ]}
                   />
                   {tab === "drafts" ? (
@@ -405,14 +679,11 @@ export function AiRecruitmentPage() {
                       label="Kind"
                       value={kindFilter}
                       onChange={(value) =>
-                        setKindFilter(value as AiDraftKind | "all")
+                        setKindFilter(value as ApiAiDraftKind | "all")
                       }
                       options={[
                         { value: "all", label: "All kinds" },
-                        ...draftKindOptions.map((option) => ({
-                          value: option,
-                          label: option,
-                        })),
+                        ...draftKindOptions,
                       ]}
                     />
                   ) : (
@@ -420,35 +691,40 @@ export function AiRecruitmentPage() {
                       label="Fit"
                       value={fitFilter}
                       onChange={(value) =>
-                        setFitFilter(value as MatchFit | "all")
+                        setFitFilter(value as ApiAiFit | "all")
                       }
                       options={[
                         { value: "all", label: "All fits" },
-                        ...matchFitOptions.map((option) => ({
-                          value: option,
-                          label: option,
-                        })),
+                        { value: "strong", label: "Strong" },
+                        { value: "review", label: "Review" },
+                        { value: "low", label: "Low" },
                       ]}
                     />
                   )}
                 </div>
               </div>
 
-              {list.length === 0 ? (
+              {loading ? (
+                <div className="px-5 py-12 text-center text-sm text-muted">
+                  Loading…
+                </div>
+              ) : list.length === 0 ? (
                 <div className="px-5 py-12 text-center">
                   <p className="text-sm text-muted">
-                    Nothing matches your filters.
+                    {tab === "drafts"
+                      ? "No drafts yet. Use New draft or ask the assistant."
+                      : "No candidates in open vacancies. Add people on a vacancy, then run scoring."}
                   </p>
                 </div>
               ) : tab === "drafts" ? (
                 <DraftTable
-                  rows={paged as AiDraft[]}
+                  rows={paged as ApiAiDraft[]}
                   actions={draftActions}
                   onOpen={setPreview}
                 />
               ) : (
                 <MatchTable
-                  rows={paged as AiMatch[]}
+                  rows={paged as ApiAiMatch[]}
                   pinned={pinned}
                   actions={matchActions}
                   onOpen={setDetail}
@@ -477,7 +753,10 @@ export function AiRecruitmentPage() {
           onClose={() => setDetail(null)}
           onPin={() => pin(detail)}
           onQuestions={() =>
-            ask(`Write five interview questions for ${detail.candidateName}`)
+            void ask(
+              `Write five interview questions for ${detail.candidateName}`,
+              detail.id,
+            )
           }
         />
       ) : null}
@@ -486,7 +765,46 @@ export function AiRecruitmentPage() {
           record={preview}
           onClose={() => setPreview(null)}
           onCopy={() => void copyDraft(preview)}
-          onReady={() => markDraft(preview)}
+          onReady={() => void markDraft(preview)}
+          onApply={() => void applyDraft(preview)}
+        />
+      ) : null}
+      {compose ? (
+        <GenerateDraftModal
+          vacancies={vacancies}
+          matches={matches}
+          vacancyFocus={vacancyFocus}
+          onClose={() => setCompose(false)}
+          onCreated={async (draft) => {
+            setCompose(false);
+            setDrafts((current) => [draft, ...current]);
+            setTab("drafts");
+            setPreview(draft);
+            toast.success("Draft created", draft.title);
+          }}
+        />
+      ) : null}
+      {companyCriteriaOpen ? (
+        <CompanyCriteriaModal
+          onClose={() => setCompanyCriteriaOpen(false)}
+          onSaved={() =>
+            toast.info(
+              "Re-run scoring",
+              "Company defaults changed — run scoring to refresh matches.",
+            )
+          }
+        />
+      ) : null}
+      {vacancyCriteriaOpen && vacancyFocus !== "all" ? (
+        <VacancyCriteriaModal
+          vacancyId={vacancyFocus}
+          onClose={() => setVacancyCriteriaOpen(false)}
+          onSaved={() =>
+            toast.info(
+              "Re-run scoring",
+              "Vacancy overrides changed — run scoring to refresh matches.",
+            )
+          }
         />
       ) : null}
     </>
@@ -499,10 +817,10 @@ function MatchTable({
   actions,
   onOpen,
 }: {
-  rows: AiMatch[];
+  rows: ApiAiMatch[];
   pinned: string[];
-  actions: (row: AiMatch) => RowActionItem[];
-  onOpen: (row: AiMatch) => void;
+  actions: (row: ApiAiMatch) => RowActionItem[];
+  onOpen: (row: ApiAiMatch) => void;
 }) {
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
@@ -536,7 +854,7 @@ function MatchTable({
                         </span>
                       ) : null}
                     </p>
-                    <p className="text-xs text-muted">{row.stage}</p>
+                    <p className="text-xs text-muted">{row.stageLabel}</p>
                   </div>
                 </div>
               </td>
@@ -576,9 +894,9 @@ function DraftTable({
   actions,
   onOpen,
 }: {
-  rows: AiDraft[];
-  actions: (row: AiDraft) => RowActionItem[];
-  onOpen: (row: AiDraft) => void;
+  rows: ApiAiDraft[];
+  actions: (row: ApiAiDraft) => RowActionItem[];
+  onOpen: (row: ApiAiDraft) => void;
 }) {
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
@@ -601,7 +919,7 @@ function DraftTable({
               className="cursor-pointer border-t border-border transition hover:bg-surface"
             >
               <td className="px-5 py-3.5 font-semibold text-navy">{row.title}</td>
-              <td className="px-5 py-3.5 text-muted">{row.kind}</td>
+              <td className="px-5 py-3.5 text-muted">{row.kindLabel}</td>
               <td className="px-5 py-3.5 text-navy">{row.vacancyTitle}</td>
               <td className="px-5 py-3.5 text-muted">{row.updatedLabel}</td>
               <td className="px-5 py-3.5">
@@ -630,6 +948,7 @@ function AssistantPanel({
   focusLabel,
   vacancyFocus,
   vacancies,
+  asking,
   onVacancyChange,
   onPromptChange,
   onAsk,
@@ -638,7 +957,8 @@ function AssistantPanel({
   prompt: string;
   focusLabel: string;
   vacancyFocus: string;
-  vacancies: string[];
+  vacancies: ApiAiVacancyOption[];
+  asking: boolean;
   onVacancyChange: (value: string) => void;
   onPromptChange: (value: string) => void;
   onAsk: (text: string) => void;
@@ -659,6 +979,11 @@ function AssistantPanel({
               {message.text}
             </div>
           ))}
+          {asking ? (
+            <div className="max-w-[40rem] rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
+              Thinking…
+            </div>
+          ) : null}
         </div>
         <div className="border-t border-border px-4 py-4 sm:px-5">
           <div className="mb-3 flex flex-wrap gap-2">
@@ -666,8 +991,9 @@ function AssistantPanel({
               <button
                 key={item}
                 type="button"
+                disabled={asking}
                 onClick={() => onAsk(item)}
-                className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface"
+                className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface disabled:opacity-60"
               >
                 {item}
               </button>
@@ -688,7 +1014,8 @@ function AssistantPanel({
             />
             <button
               type="submit"
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+              disabled={asking}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
             >
               Ask
             </button>
@@ -702,7 +1029,12 @@ function AssistantPanel({
           onChange={onVacancyChange}
           options={[
             { value: "all", label: "All vacancies" },
-            ...vacancies.map((name) => ({ value: name, label: name })),
+            ...vacancies.map((row) => ({
+              value: row.id,
+              label: row.clientCompany
+                ? `${row.title} · ${row.clientCompany}`
+                : row.title,
+            })),
           ]}
         />
         <div className="rounded-xl border border-border bg-white p-4">
@@ -711,12 +1043,38 @@ function AssistantPanel({
           </p>
           <p className="mt-2 text-sm font-semibold text-navy">{focusLabel}</p>
           <p className="mt-2 text-sm text-muted">
-            Replies use the sample shortlist on this page. Run scoring will
-            read live candidates once the assistant is connected.
+            Replies use your live open vacancies and pipeline. Run scoring to
+            refresh and save fit scores on candidates.
           </p>
         </div>
       </aside>
     </div>
+  );
+}
+
+function MoreItem({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex w-full px-3.5 py-2.5 text-left text-sm font-medium ${
+        disabled
+          ? "cursor-not-allowed text-muted/60"
+          : "text-navy hover:bg-surface"
+      }`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -809,7 +1167,7 @@ function MatchDetailModal({
   onPin,
   onQuestions,
 }: {
-  record: AiMatch;
+  record: ApiAiMatch;
   pinned: boolean;
   onClose: () => void;
   onPin: () => void;
@@ -825,7 +1183,7 @@ function MatchDetailModal({
         <Avatar initials={record.initials} accent={record.accent} />
         <div>
           <p className="font-semibold text-navy">
-            Score {record.score} · {record.stage}
+            Score {record.score} · {record.stageLabel}
           </p>
           <div className="mt-1">
             <FitPill fit={record.fit} />
@@ -886,16 +1244,22 @@ function DraftPreviewModal({
   onClose,
   onCopy,
   onReady,
+  onApply,
 }: {
-  record: AiDraft;
+  record: ApiAiDraft;
   onClose: () => void;
   onCopy: () => void;
   onReady: () => void;
+  onApply: () => void;
 }) {
+  const canApply =
+    record.kind === "job_description" ||
+    record.kind === "screening_note" ||
+    record.kind === "offer_outline";
   return (
     <ModalShell
       title={record.title}
-      subtitle={`${record.kind} · ${record.vacancyTitle}`}
+      subtitle={`${record.kindLabel} · ${record.vacancyTitle}`}
       onClose={onClose}
     >
       <DraftStatusPill status={record.status} />
@@ -908,7 +1272,18 @@ function DraftPreviewModal({
         >
           Copy
         </button>
-        {record.status !== "Ready" ? (
+        {canApply ? (
+          <button
+            type="button"
+            onClick={onApply}
+            className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+          >
+            {record.kind === "job_description"
+              ? "Apply to vacancy"
+              : "Add to candidate notes"}
+          </button>
+        ) : null}
+        {record.status !== "ready" ? (
           <button
             type="button"
             onClick={onReady}
@@ -917,6 +1292,129 @@ function DraftPreviewModal({
             Mark ready
           </button>
         ) : null}
+      </div>
+    </ModalShell>
+  );
+}
+
+function GenerateDraftModal({
+  vacancies,
+  matches,
+  vacancyFocus,
+  onClose,
+  onCreated,
+}: {
+  vacancies: ApiAiVacancyOption[];
+  matches: ApiAiMatch[];
+  vacancyFocus: string;
+  onClose: () => void;
+  onCreated: (draft: ApiAiDraft) => Promise<void>;
+}) {
+  const [kind, setKind] = useState<ApiAiDraftKind>("job_description");
+  const [vacancyId, setVacancyId] = useState(
+    vacancyFocus !== "all" ? vacancyFocus : vacancies[0]?.id ?? "",
+  );
+  const [candidateId, setCandidateId] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const candidates = matches.filter((row) => row.vacancyId === vacancyId);
+  const needsCandidate =
+    kind === "offer_outline" || kind === "screening_note";
+
+  async function submit() {
+    if (!vacancyId) {
+      toast.error("Pick a vacancy", "Choose which role this draft is for.");
+      return;
+    }
+    if (needsCandidate && !candidateId) {
+      toast.error("Pick a candidate", "This draft kind needs a person.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const draft = await generateAiDraft({
+        kind,
+        vacancyId,
+        candidateId: needsCandidate ? candidateId : undefined,
+      });
+      await onCreated(draft);
+    } catch (error) {
+      toast.error(
+        "Unable to create draft",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalShell
+      title="New draft"
+      subtitle="Generate job text, an interview kit, or a screening note from a live vacancy."
+      onClose={onClose}
+    >
+      <div className="space-y-3">
+        <label className="block text-sm font-medium text-navy">
+          Kind
+          <select
+            className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+            value={kind}
+            onChange={(event) => setKind(event.target.value as ApiAiDraftKind)}
+          >
+            {draftKindOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm font-medium text-navy">
+          Vacancy
+          <select
+            className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+            value={vacancyId}
+            onChange={(event) => {
+              setVacancyId(event.target.value);
+              setCandidateId("");
+            }}
+          >
+            {vacancies.length === 0 ? (
+              <option value="">No open vacancies</option>
+            ) : (
+              vacancies.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.title}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+        {needsCandidate ? (
+          <label className="block text-sm font-medium text-navy">
+            Candidate
+            <select
+              className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+              value={candidateId}
+              onChange={(event) => setCandidateId(event.target.value)}
+            >
+              <option value="">Select candidate</option>
+              {candidates.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.candidateName}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <button
+          type="button"
+          disabled={saving || !vacancyId}
+          onClick={() => void submit()}
+          className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+        >
+          {saving ? "Generating…" : "Generate draft"}
+        </button>
       </div>
     </ModalShell>
   );

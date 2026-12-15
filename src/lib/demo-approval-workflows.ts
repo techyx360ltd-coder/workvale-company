@@ -7,7 +7,8 @@ export type WorkflowModule =
   | "Payroll"
   | "Employee Requests"
   | "Expenses"
-  | "Recruitment";
+  | "Recruitment"
+  | "Client Billing";
 
 export type ApprovalStageRole =
   | "Requester"
@@ -38,6 +39,7 @@ export const workflowModuleOptions: WorkflowModule[] = [
   "Employee Requests",
   "Expenses",
   "Recruitment",
+  "Client Billing",
 ];
 
 export const workflowStatusOptions: WorkflowStatus[] = [
@@ -65,6 +67,7 @@ const MODULE_FROM_API: Record<string, WorkflowModule> = {
   employee_requests: "Employee Requests",
   expenses: "Expenses",
   recruitment: "Recruitment",
+  client_billing: "Client Billing",
 };
 
 const MODULE_TO_API: Record<WorkflowModule, string> = {
@@ -74,6 +77,7 @@ const MODULE_TO_API: Record<WorkflowModule, string> = {
   "Employee Requests": "employee_requests",
   Expenses: "expenses",
   Recruitment: "recruitment",
+  "Client Billing": "client_billing",
 };
 
 const STATUS_FROM_API: Record<string, WorkflowStatus> = {
