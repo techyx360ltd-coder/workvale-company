@@ -67,14 +67,20 @@ export function ToggleRow({
   description,
   checked,
   onChange,
+  disabled = false,
 }: {
   label: string;
   description?: string;
   checked: boolean;
   onChange: (value: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-white px-4 py-3">
+    <div
+      className={`flex items-start justify-between gap-4 rounded-xl border border-border bg-white px-4 py-3 ${
+        disabled ? "opacity-70" : ""
+      }`}
+    >
       <div className="min-w-0">
         <p className="text-sm font-semibold text-navy">{label}</p>
         {description ? (
@@ -85,8 +91,13 @@ export function ToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+        aria-disabled={disabled}
+        disabled={disabled}
+        onClick={() => {
+          if (disabled) return;
+          onChange(!checked);
+        }}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed ${
           checked ? "bg-primary" : "bg-border"
         }`}
       >

@@ -14,6 +14,7 @@ import {
 import {
   getEmployeeRequestSummary,
   listEmployeeRequests,
+  listOrgUsers,
   postEmployeeRequestDecision,
 } from "@/lib/api";
 import {
@@ -29,6 +30,10 @@ import {
   type EmployeeRequestStep,
   type EmployeeRequestType,
 } from "@/lib/demo-employee-requests";
+import {
+  resolveOrgUserForEmployeeName,
+  sendDirectCompanyMessage,
+} from "@/lib/leave-information";
 import { toast } from "@/lib/toast";
 
 function StatusPill({ status }: { status: EmployeeRequestStatus }) {
@@ -151,8 +156,79 @@ export function EmployeeRequestsPage() {
 
   const detail = rows.find((row) => row.id === detailId) ?? null;
 
-  function notifyStub(title: string, description: string) {
-    toast.info(title, description);
+  function exportRequestsCsv() {
+    const header = [
+      "Reference",
+      "Employee",
+      "Number",
+      "Type",
+      "Subject",
+      "Status",
+      "Priority",
+      "Submitted",
+      "Needed by",
+      "Client",
+      "Department",
+    ];
+    const lines = filtered.map((row) =>
+      [
+        row.reference,
+        row.employeeName,
+        row.employeeNumber,
+        row.type,
+        row.subject,
+        row.status,
+        row.priority,
+        row.submittedLabel,
+        row.neededByLabel ?? "",
+        row.clientCompany ?? "Internal",
+        row.department,
+      ]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+        .join(","),
+    );
+    const blob = new Blob([[header.join(","), ...lines].join("\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `employee-requests-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast.success("Export downloaded", `${filtered.length} request(s).`);
+  }
+
+  async function messageEmployee(row: EmployeeRequestRecord) {
+    try {
+      let userId = row.employeeUserId;
+      if (!userId) {
+        const users = await listOrgUsers();
+        userId =
+          resolveOrgUserForEmployeeName(row.employeeName, users)?.id ?? null;
+      }
+      if (!userId) {
+        toast.error(
+          "No portal user",
+          "This employee has no WorkVale login linked yet.",
+        );
+        return;
+      }
+      const firstName = row.employeeName.trim().split(/\s+/)[0] ?? "there";
+      const conversationId = await sendDirectCompanyMessage(
+        userId,
+        `Hi ${firstName},\n\nRegarding your request ${row.reference} (${row.type}):\n\n`,
+      );
+      toast.success("Message started", "Opening Messages…");
+      router.push(`/messages?conversation=${encodeURIComponent(conversationId)}`);
+    } catch (error) {
+      toast.error(
+        "Unable to message employee",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   }
 
   function canActOn(row: EmployeeRequestRecord) {
@@ -210,11 +286,7 @@ export function EmployeeRequestsPage() {
     items.push({
       label: "Message employee",
       separatorBefore: true,
-      onClick: () =>
-        notifyStub(
-          "Messages",
-          "Direct chat with this employee will open from Messages when linked.",
-        ),
+      onClick: () => void messageEmployee(row),
     });
 
     return items;
@@ -246,12 +318,7 @@ export function EmployeeRequestsPage() {
             </Link>
             <button
               type="button"
-              onClick={() =>
-                notifyStub(
-                  "Export started",
-                  "Employee request export will download when the API is connected.",
-                )
-              }
+              onClick={() => exportRequestsCsv()}
               className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Export
@@ -430,7 +497,7 @@ export function EmployeeRequestsPage() {
           onClose={() => setDetailId(null)}
           onApprove={() => void applyDecision(detail.id, "approve")}
           onReject={() => void applyDecision(detail.id, "reject")}
-          onStub={notifyStub}
+          onMessage={() => void messageEmployee(detail)}
         />
       ) : null}
     </>
@@ -473,13 +540,13 @@ function RequestDetailModal({
   onClose,
   onApprove,
   onReject,
-  onStub,
+  onMessage,
 }: {
   record: EmployeeRequestRecord;
   onClose: () => void;
   onApprove: () => void;
   onReject: () => void;
-  onStub: (title: string, description: string) => void;
+  onMessage: () => void;
 }) {
   const steps = record.approvalSteps ?? [];
   const canAct = steps.some((step) => step.status === "current");
@@ -593,12 +660,7 @@ function RequestDetailModal({
             ) : null}
             <button
               type="button"
-              onClick={() =>
-                onStub(
-                  "Messages",
-                  "Direct chat with this employee will open from Messages when linked.",
-                )
-              }
+              onClick={onMessage}
               className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
             >
               Message employee

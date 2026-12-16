@@ -89,7 +89,7 @@ export function ClientInvoiceView({
                 ) : null}
                 {issuer.registrationNumber ? (
                   <p className="mt-1 text-xs text-muted">
-                    RC {issuer.registrationNumber}
+                    Reg No: {issuer.registrationNumber}
                   </p>
                 ) : null}
                 {issuer.address ? (
@@ -127,7 +127,7 @@ export function ClientInvoiceView({
               </p>
               {billTo.registrationNumber ? (
                 <p className="text-xs text-muted">
-                  RC {billTo.registrationNumber}
+                  Reg No: {billTo.registrationNumber}
                 </p>
               ) : null}
               {billTo.address ? (
@@ -150,9 +150,6 @@ export function ClientInvoiceView({
                 }
               />
               <MetaRow label="Due" value={invoice.dueDate || "—"} />
-              {invoice.paymentTermsLabel ? (
-                <MetaRow label="Terms" value={invoice.paymentTermsLabel} />
-              ) : null}
             </div>
           </div>
 

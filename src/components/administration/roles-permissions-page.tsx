@@ -155,7 +155,8 @@ function RolesPermissionsContent() {
   const [permissions, setPermissions] = useState<ApiCompanyPermission[]>([]);
   const [groups, setGroups] = useState<{ id: string; label: string }[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedRoleId, setSelectedRoleId] = useState("");
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
+  const [drawerClosing, setDrawerClosing] = useState(false);
   const [draft, setDraft] = useState<Set<string>>(new Set());
   const [savingPermissions, setSavingPermissions] = useState(false);
   const [compose, setCompose] = useState<ComposeState>(null);
@@ -220,11 +221,12 @@ function RolesPermissionsContent() {
     if (wantedTab || action) router.replace("/roles-permissions");
   }, [loading, searchParams, router]);
 
-  // Keep a valid selection and reset the editor draft when the role changes.
+  // Drop the drawer selection if the role was removed from the catalogue.
   useEffect(() => {
-    if (roles.length === 0) return;
+    if (!selectedRoleId) return;
     if (!roles.some((role) => role.id === selectedRoleId)) {
-      setSelectedRoleId(roles[0].id);
+      setSelectedRoleId(null);
+      setDrawerClosing(false);
     }
   }, [roles, selectedRoleId]);
 
@@ -236,6 +238,35 @@ function RolesPermissionsContent() {
   useEffect(() => {
     setDraft(new Set(selectedRole?.permissionIds ?? []));
   }, [selectedRole]);
+
+  function openRoleDrawer(id: string) {
+    setDrawerClosing(false);
+    setSelectedRoleId(id);
+  }
+
+  function closeRoleDrawer() {
+    if (!selectedRoleId || drawerClosing) return;
+    setDrawerClosing(true);
+  }
+
+  useEffect(() => {
+    if (!selectedRoleId) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") closeRoleDrawer();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- closeRoleDrawer reads current selectedRoleId/drawerClosing
+  }, [selectedRoleId, drawerClosing]);
+
+  useEffect(() => {
+    if (!drawerClosing) return;
+    const timer = window.setTimeout(() => {
+      setSelectedRoleId(null);
+      setDrawerClosing(false);
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [drawerClosing]);
 
   const editable = selectedRole?.kind === "custom";
   const dirty =
@@ -430,7 +461,7 @@ function RolesPermissionsContent() {
     const items: RowActionItem[] = [
       {
         label: role.kind === "custom" ? "Edit Permissions" : "View Permissions",
-        onClick: () => setSelectedRoleId(role.id),
+        onClick: () => openRoleDrawer(role.id),
       },
       {
         label: "View Staff",
@@ -549,7 +580,7 @@ function RolesPermissionsContent() {
           />
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,0.9fr)]">
+        <div>
           <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
             <div className="border-b border-border px-5 py-4">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -681,23 +712,22 @@ function RolesPermissionsContent() {
                       {pagedRoles.map((role) => (
                         <tr
                           key={role.id}
-                          className={`border-t border-border align-top ${
-                            role.id === selectedRoleId ? "bg-primary-soft/40" : ""
+                          className={`cursor-pointer border-t border-border align-top transition hover:bg-surface/70 ${
+                            role.id === selectedRoleId && !drawerClosing
+                              ? "bg-primary-soft/40"
+                              : ""
                           }`}
+                          onClick={() => openRoleDrawer(role.id)}
                         >
                           <td className="px-5 py-4">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedRoleId(role.id)}
-                              className="max-w-[240px] text-left whitespace-normal"
-                            >
+                            <div className="max-w-[320px] text-left whitespace-normal">
                               <span className="block font-semibold text-navy">
                                 {role.name}
                               </span>
                               <span className="mt-1 block text-xs text-muted">
                                 {role.description}
                               </span>
-                            </button>
+                            </div>
                           </td>
                           <td className="px-5 py-4">
                             <KindPill kind={role.kind} />
@@ -711,7 +741,10 @@ function RolesPermissionsContent() {
                           <td className="px-5 py-4">
                             <RoleStatusPill status={role.status} />
                           </td>
-                          <td className="px-5 py-4">
+                          <td
+                            className="px-5 py-4"
+                            onClick={(event) => event.stopPropagation()}
+                          >
                             <RowActionsMenu
                               aria-label={`Actions for ${role.name}`}
                               widthClassName="w-48"
@@ -807,148 +840,190 @@ function RolesPermissionsContent() {
               </>
             )}
           </section>
-
-          <section className="h-fit overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:sticky xl:top-24">
-            {selectedRole ? (
-              <>
-                <div className="border-b border-border px-5 py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">
-                        Selected role
-                      </p>
-                      <h2 className="mt-1 text-lg font-semibold text-navy">
-                        {selectedRole.name}
-                      </h2>
-                      <p className="mt-1 text-sm text-muted">
-                        {selectedRole.description}
-                      </p>
-                    </div>
-                    <RoleStatusPill status={selectedRole.status} />
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <KindPill kind={selectedRole.kind} />
-                    <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
-                      {selectedRole.memberCount} members
-                    </span>
-                    <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
-                      Updated {formatDate(selectedRole.updatedAt)}
-                    </span>
-                  </div>
-                  {!editable ? (
-                    <p className="mt-3 text-xs text-muted">
-                      System roles are seeded defaults and cannot be edited. Create
-                      a custom role when you need a tailored permission set.
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="max-h-[70vh] space-y-5 overflow-y-auto px-5 py-5">
-                  {groups.map((group) => {
-                    const groupPermissions = permissions.filter(
-                      (item) => item.group === group.id,
-                    );
-                    if (groupPermissions.length === 0) return null;
-                    const enabledCount = groupPermissions.filter((item) =>
-                      draft.has(item.id),
-                    ).length;
-                    const allEnabled = enabledCount === groupPermissions.length;
-                    return (
-                      <div key={group.id}>
-                        <div className="mb-2 flex items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-semibold text-navy">
-                              {group.label}
-                            </p>
-                            <p className="text-xs text-muted">
-                              {enabledCount} of {groupPermissions.length} enabled
-                            </p>
-                          </div>
-                          {editable ? (
-                            <button
-                              type="button"
-                              onClick={() => toggleGroup(group.id, !allEnabled)}
-                              className="text-xs font-semibold text-primary hover:underline"
-                            >
-                              {allEnabled ? "Clear group" : "Enable all"}
-                            </button>
-                          ) : null}
-                        </div>
-                        <div className="space-y-2">
-                          {groupPermissions.map((permission) => (
-                            <label
-                              key={permission.id}
-                              className={`flex items-start gap-3 rounded-xl border border-border bg-surface/40 px-3 py-2.5 ${
-                                editable ? "cursor-pointer" : "cursor-not-allowed opacity-80"
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={draft.has(permission.id)}
-                                disabled={!editable}
-                                onChange={() => togglePermission(permission.id)}
-                                className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
-                              />
-                              <span className="min-w-0">
-                                <span className="block text-sm font-semibold text-navy">
-                                  {permission.label}
-                                </span>
-                                <span className="mt-0.5 block text-xs text-muted">
-                                  {permission.description}
-                                </span>
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4">
-                  {editable ? (
-                    <button
-                      type="button"
-                      disabled={!dirty || savingPermissions}
-                      onClick={() => void savePermissions()}
-                      className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-                    >
-                      {savingPermissions ? "Saving…" : "Save permissions"}
-                    </button>
-                  ) : null}
-                  {editable && dirty ? (
-                    <button
-                      type="button"
-                      onClick={() => setDraft(new Set(selectedRole.permissionIds))}
-                      className="rounded-xl px-4 py-2.5 text-sm font-semibold text-muted hover:text-navy"
-                    >
-                      Discard changes
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTab("staff");
-                      setStaffRoleFilter(selectedRole.id);
-                      setSearch("");
-                    }}
-                    className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-                  >
-                    Manage staff access
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="px-5 py-16 text-center">
-                <h3 className="text-lg font-semibold text-navy">No role selected</h3>
-                <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-                  Choose a role to review its module permissions.
-                </p>
-              </div>
-            )}
-          </section>
         </div>
       </div>
+
+      {selectedRole ? (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <button
+            type="button"
+            aria-label="Close role details"
+            className={`absolute inset-0 bg-navy/40 ${
+              drawerClosing
+                ? "animate-drawer-backdrop-out"
+                : "animate-drawer-backdrop-in"
+            }`}
+            onClick={closeRoleDrawer}
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="role-drawer-title"
+            className={`relative flex h-full w-full max-w-2xl flex-col bg-white shadow-[-12px_0_40px_rgba(5,28,61,0.12)] ${
+              drawerClosing
+                ? "animate-drawer-out-right"
+                : "animate-drawer-in-right"
+            }`}
+          >
+            <div className="border-b border-border px-5 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                    Selected role
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <h2
+                      id="role-drawer-title"
+                      className="text-lg font-semibold text-navy"
+                    >
+                      {selectedRole.name}
+                    </h2>
+                    <RoleStatusPill status={selectedRole.status} />
+                  </div>
+                  <p className="mt-1 text-sm text-muted">
+                    {selectedRole.description}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeRoleDrawer}
+                  aria-label="Close"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition hover:bg-surface hover:text-navy"
+                >
+                  <svg
+                    viewBox="0 0 20 20"
+                    className="h-4 w-4"
+                    fill="none"
+                    aria-hidden
+                  >
+                    <path
+                      d="M5 5l10 10M15 5 5 15"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <KindPill kind={selectedRole.kind} />
+                <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
+                  {selectedRole.memberCount} members
+                </span>
+                <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
+                  Updated {formatDate(selectedRole.updatedAt)}
+                </span>
+              </div>
+              {!editable ? (
+                <p className="mt-3 text-xs text-muted">
+                  System roles are seeded defaults and cannot be edited. Create a
+                  custom role when you need a tailored permission set.
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+              {groups.map((group) => {
+                const groupPermissions = permissions.filter(
+                  (item) => item.group === group.id,
+                );
+                if (groupPermissions.length === 0) return null;
+                const enabledCount = groupPermissions.filter((item) =>
+                  draft.has(item.id),
+                ).length;
+                const allEnabled = enabledCount === groupPermissions.length;
+                return (
+                  <div key={group.id}>
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-navy">
+                          {group.label}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {enabledCount} of {groupPermissions.length} enabled
+                        </p>
+                      </div>
+                      {editable ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(group.id, !allEnabled)}
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          {allEnabled ? "Clear group" : "Enable all"}
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {groupPermissions.map((permission) => (
+                        <label
+                          key={permission.id}
+                          className={`flex items-start gap-3 rounded-xl border border-border bg-surface/40 px-3 py-2.5 ${
+                            editable
+                              ? "cursor-pointer"
+                              : "cursor-not-allowed opacity-80"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={draft.has(permission.id)}
+                            disabled={!editable}
+                            onChange={() => togglePermission(permission.id)}
+                            className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-semibold text-navy">
+                              {permission.label}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-muted">
+                              {permission.description}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4">
+              {editable ? (
+                <button
+                  type="button"
+                  disabled={!dirty || savingPermissions}
+                  onClick={() => void savePermissions()}
+                  className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+                >
+                  {savingPermissions ? "Saving…" : "Save permissions"}
+                </button>
+              ) : null}
+              {editable && dirty ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft(new Set(selectedRole.permissionIds))
+                  }
+                  className="rounded-xl px-4 py-2.5 text-sm font-semibold text-muted hover:text-navy"
+                >
+                  Discard changes
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  closeRoleDrawer();
+                  setTab("staff");
+                  setStaffRoleFilter(selectedRole.id);
+                  setSearch("");
+                }}
+                className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+              >
+                Manage staff access
+              </button>
+            </div>
+          </aside>
+        </div>
+      ) : null}
 
       {compose?.kind === "create-role" ? (
         <CreateRoleModal
@@ -958,7 +1033,7 @@ function RolesPermissionsContent() {
             setCompose(null);
             await refresh();
             setTab("roles");
-            setSelectedRoleId(role.id);
+            openRoleDrawer(role.id);
           }}
         />
       ) : null}

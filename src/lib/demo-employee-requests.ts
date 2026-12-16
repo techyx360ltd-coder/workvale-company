@@ -32,6 +32,7 @@ export type EmployeeRequestRecord = {
   id: string;
   reference: string;
   employeeId: string;
+  employeeUserId: string | null;
   employeeNumber: string;
   employeeName: string;
   initials: string;
@@ -147,6 +148,7 @@ export function mapApiEmployeeRequest(
     id: item.id,
     reference: item.reference,
     employeeId: item.employeeId,
+    employeeUserId: item.employeeUserId ?? null,
     employeeNumber: item.employeeNumber,
     employeeName: item.employeeName,
     initials: initialsForName(item.employeeName),
@@ -181,6 +183,7 @@ export const demoEmployeeRequests: EmployeeRequestRecord[] = [
   {
     id: "er1",
     reference: "ER-2026-0084",
+    employeeUserId: null,
     employeeId: "e4",
     employeeNumber: "EMP-00415",
     employeeName: "Ngozi Okeke",
@@ -205,6 +208,7 @@ export const demoEmployeeRequests: EmployeeRequestRecord[] = [
   {
     id: "er2",
     reference: "ER-2026-0081",
+    employeeUserId: null,
     employeeId: "e3",
     employeeNumber: "EMP-00414",
     employeeName: "Ibrahim Musa",
@@ -229,6 +233,7 @@ export const demoEmployeeRequests: EmployeeRequestRecord[] = [
   {
     id: "er3",
     reference: "ER-2026-0079",
+    employeeUserId: null,
     employeeId: "e2",
     employeeNumber: "EMP-00413",
     employeeName: "Chioma Eze",
@@ -253,6 +258,7 @@ export const demoEmployeeRequests: EmployeeRequestRecord[] = [
   {
     id: "er4",
     reference: "ER-2026-0076",
+    employeeUserId: null,
     employeeId: "e5",
     employeeNumber: "EMP-00416",
     employeeName: "Samuel Adeyemi",
@@ -277,6 +283,7 @@ export const demoEmployeeRequests: EmployeeRequestRecord[] = [
   {
     id: "er5",
     reference: "ER-2026-0072",
+    employeeUserId: null,
     employeeId: "e1",
     employeeNumber: "EMP-00412",
     employeeName: "Amina Yusuf",
@@ -301,6 +308,7 @@ export const demoEmployeeRequests: EmployeeRequestRecord[] = [
   {
     id: "er6",
     reference: "ER-2026-0083",
+    employeeUserId: null,
     employeeId: "e6",
     employeeNumber: "EMP-00417",
     employeeName: "Fatima Bello",
@@ -324,6 +332,7 @@ export const demoEmployeeRequests: EmployeeRequestRecord[] = [
   {
     id: "er7",
     reference: "ER-2026-0068",
+    employeeUserId: null,
     employeeId: "e8",
     employeeNumber: "EMP-00419",
     employeeName: "Ada Obi",

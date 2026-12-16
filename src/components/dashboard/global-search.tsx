@@ -11,11 +11,16 @@ import {
   type KeyboardEvent,
 } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
+import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import {
   companyFooterLinks,
   companyNavSections,
 } from "@/lib/company-nav";
 import { globalSearch, type GlobalSearchHit } from "@/lib/api";
+import {
+  filterFooterLinks,
+  filterNavSections,
+} from "@/lib/module-access";
 
 type PageHit = {
   id: string;
@@ -27,44 +32,51 @@ type PageHit = {
 
 type SearchRow = GlobalSearchHit | PageHit;
 
-const PAGE_SHORTCUTS: PageHit[] = [
-  ...companyNavSections.flatMap((section) => {
-    if (section.href) {
-      return [
-        {
-          id: `page-${section.id}`,
-          type: "page" as const,
-          title: section.label,
-          subtitle: "Go to page",
-          href: section.href,
-        },
-      ];
-    }
-    return section.items.map((item) => ({
+function buildPageShortcuts(
+  sections: typeof companyNavSections,
+  footer: typeof companyFooterLinks,
+): PageHit[] {
+  return [
+    ...sections.flatMap((section) => {
+      if (section.href) {
+        return [
+          {
+            id: `page-${section.id}`,
+            type: "page" as const,
+            title: section.label,
+            subtitle: "Go to page",
+            href: section.href,
+          },
+        ];
+      }
+      return section.items.map((item) => ({
+        id: `page-${item.href}`,
+        type: "page" as const,
+        title: item.label,
+        subtitle: section.label,
+        href: item.href,
+      }));
+    }),
+    ...footer.map((item) => ({
       id: `page-${item.href}`,
       type: "page" as const,
       title: item.label,
-      subtitle: section.label,
+      subtitle: "Support",
       href: item.href,
-    }));
-  }),
-  ...companyFooterLinks.map((item) => ({
-    id: `page-${item.href}`,
-    type: "page" as const,
-    title: item.label,
-    subtitle: "Support",
-    href: item.href,
-  })),
-];
+    })),
+  ];
+}
 
-function matchPages(q: string): PageHit[] {
+function matchPages(q: string, pages: PageHit[]): PageHit[] {
   const needle = q.trim().toLowerCase();
   if (!needle) return [];
-  return PAGE_SHORTCUTS.filter(
-    (page) =>
-      page.title.toLowerCase().includes(needle) ||
-      page.subtitle.toLowerCase().includes(needle),
-  ).slice(0, 6);
+  return pages
+    .filter(
+      (page) =>
+        page.title.toLowerCase().includes(needle) ||
+        page.subtitle.toLowerCase().includes(needle),
+    )
+    .slice(0, 6);
 }
 
 function typeLabel(type: SearchRow["type"]) {
@@ -82,6 +94,7 @@ function typeLabel(type: SearchRow["type"]) {
 
 export function GlobalSearch() {
   const router = useRouter();
+  const { session } = useCompanySession();
   const listId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -94,7 +107,19 @@ export function GlobalSearch() {
   const [vacancies, setVacancies] = useState<GlobalSearchHit[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const pages = useMemo(() => matchPages(query), [query]);
+  const entitlement = session?.entitlement ?? null;
+  const pageShortcuts = useMemo(
+    () =>
+      buildPageShortcuts(
+        filterNavSections(entitlement),
+        filterFooterLinks(entitlement),
+      ),
+    [entitlement],
+  );
+  const pages = useMemo(
+    () => matchPages(query, pageShortcuts),
+    [query, pageShortcuts],
+  );
 
   const rows = useMemo<SearchRow[]>(() => {
     return [...employees, ...clients, ...vacancies, ...pages];

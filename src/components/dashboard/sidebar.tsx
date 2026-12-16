@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BriefcaseIcon,
   BuildingIcon,
@@ -16,8 +16,6 @@ import {
   WalletIcon,
 } from "@/components/dashboard/nav-icons";
 import {
-  companyFooterLinks,
-  companyNavSections,
   findSectionIdForPath,
   isNavPathActive,
 } from "@/lib/company-nav";
@@ -26,6 +24,10 @@ import {
   organisationLabel,
   workspaceLabel,
 } from "@/lib/company-session";
+import {
+  filterFooterLinks,
+  filterNavSections,
+} from "@/lib/module-access";
 
 const sectionIcons = {
   overview: GridIcon,
@@ -63,6 +65,15 @@ type SidebarProps = {
 export function Sidebar({ onNavigate }: SidebarProps) {
   const { session } = useCompanySession();
   const pathname = usePathname();
+  const entitlement = session?.entitlement ?? null;
+  const navSections = useMemo(
+    () => filterNavSections(entitlement),
+    [entitlement],
+  );
+  const footerLinks = useMemo(
+    () => filterFooterLinks(entitlement),
+    [entitlement],
+  );
   const [openSectionId, setOpenSectionId] = useState(() =>
     findSectionIdForPath(pathname),
   );
@@ -100,7 +111,7 @@ export function Sidebar({ onNavigate }: SidebarProps) {
       </div>
 
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-2">
-        {companyNavSections.map((section) => {
+        {navSections.map((section) => {
           const open = openSectionId === section.id;
           const isLeafLink = Boolean(section.href) && section.items.length === 0;
           const sectionHasActive = isLeafLink
@@ -177,7 +188,7 @@ export function Sidebar({ onNavigate }: SidebarProps) {
       </nav>
 
       <div className="shrink-0 space-y-1 border-t border-border px-3 py-4">
-        {companyFooterLinks.map((item) => {
+        {footerLinks.map((item) => {
           const active = isNavPathActive(pathname, item.href);
           return (
             <Link

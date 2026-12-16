@@ -1,4 +1,8 @@
-import type { AuthMeResponse, ApiCompanyOrganisation } from "@/lib/api";
+import type {
+  AuthMeResponse,
+  ApiCompanyOrganisation,
+  ApiOrganisationEntitlement,
+} from "@/lib/api";
 
 const ROLE_LABELS: Record<string, string> = {
   org_owner: "Org Owner",
@@ -45,6 +49,7 @@ export function roleLabel(roles: string[] | undefined) {
 export type CompanySession = {
   user: AuthMeResponse;
   organisation: ApiCompanyOrganisation | null;
+  entitlement: ApiOrganisationEntitlement | null;
 };
 
 export function organisationLabel(organisation: ApiCompanyOrganisation | null) {

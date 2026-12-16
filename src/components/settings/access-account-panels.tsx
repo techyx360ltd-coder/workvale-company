@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   FieldSelect,
 } from "@/components/clients/form-fields";
+import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import {
   NoteBanner,
   SettingsActions,
@@ -26,6 +27,11 @@ import {
   type NotificationMatrix,
 } from "@/lib/company-settings";
 import { toast } from "@/lib/toast";
+
+function formatUsage(used: number, allowance: number) {
+  if (!allowance || allowance <= 0) return `${used} / Unlimited`;
+  return `${used} / ${allowance}`;
+}
 
 export function RolesPermissionsPanel() {
   const router = useRouter();
@@ -209,7 +215,24 @@ export function SecuritySettingsPanel() {
 
 export function SubscriptionBillingPanel() {
   const { settings } = useCompanySettings();
+  const { session } = useCompanySession();
   const data = settings?.subscription ?? defaultSubscriptionBilling;
+  const limits = session?.entitlement?.limits;
+  const usage = session?.entitlement?.usage;
+  const seatsAllowance =
+    limits?.employeeAllowance && limits.employeeAllowance > 0
+      ? String(limits.employeeAllowance)
+      : data.employeeAllowance;
+  const seatsUsed =
+    usage != null ? String(usage.seatsUsed) : data.employeeUsage;
+  const apiKeysLabel =
+    usage && limits
+      ? formatUsage(usage.apiKeysUsed, limits.maxApiKeys)
+      : "—";
+  const webhooksLabel =
+    usage && limits
+      ? formatUsage(usage.webhooksUsed, limits.maxWebhooks)
+      : "—";
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -226,15 +249,14 @@ export function SubscriptionBillingPanel() {
             hint="Workspace access is active"
           />
           <StatDisplay label="Billing Cycle" value={data.billingCycle} />
-          <StatDisplay
-            label="Employee Allowance"
-            value={data.employeeAllowance}
-          />
+          <StatDisplay label="Employee Allowance" value={seatsAllowance} />
           <StatDisplay
             label="Current Employee Usage"
-            value={data.employeeUsage}
-            hint={`${data.employeeUsage} of ${data.employeeAllowance} seats used`}
+            value={seatsUsed}
+            hint={`${seatsUsed} of ${seatsAllowance} seats used`}
           />
+          <StatDisplay label="API keys" value={apiKeysLabel} />
+          <StatDisplay label="Webhooks" value={webhooksLabel} />
           <StatDisplay label="Next Renewal Date" value={data.nextRenewalDate} />
           <StatDisplay
             label="Subscription Amount"

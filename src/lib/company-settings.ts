@@ -11,6 +11,7 @@ export type SettingsSectionId =
   | "security-settings"
   | "my-profile"
   | "subscription-billing"
+  | "workspace-modules"
   | "notification-preferences";
 
 export type SettingsNavGroup = {
@@ -54,6 +55,7 @@ export const settingsNavGroups: SettingsNavGroup[] = [
     items: [
       { id: "my-profile", label: "My Profile" },
       { id: "subscription-billing", label: "Subscription & Billing" },
+      { id: "workspace-modules", label: "Workspace Modules" },
       { id: "notification-preferences", label: "Notification Preferences" },
     ],
   },

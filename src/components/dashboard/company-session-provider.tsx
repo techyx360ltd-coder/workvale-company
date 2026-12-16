@@ -11,7 +11,9 @@ import {
 import {
   getAuthMe,
   getOrganisation,
+  getOrganisationEntitlements,
   type ApiCompanyOrganisation,
+  type ApiOrganisationEntitlement,
   type AuthMeResponse,
 } from "@/lib/api";
 import {
@@ -19,6 +21,11 @@ import {
   readBrandThemeFromOrganisation,
 } from "@/lib/brand-theme";
 import type { CompanySession } from "@/lib/company-session";
+import {
+  canAccessNavHref,
+  hasAnyModule,
+  hasModule,
+} from "@/lib/module-access";
 
 type CompanySessionContextValue = {
   session: CompanySession | null;
@@ -28,6 +35,11 @@ type CompanySessionContextValue = {
     secondaryColour: string,
   ) => void;
   applyUserProfile: (user: AuthMeResponse) => void;
+  applyEntitlement: (entitlement: ApiOrganisationEntitlement) => void;
+  refreshEntitlements: () => Promise<ApiOrganisationEntitlement | null>;
+  hasModule: (moduleId: string) => boolean;
+  hasAnyModule: (moduleIds: string[]) => boolean;
+  canAccessHref: (href: string) => boolean;
 };
 
 const CompanySessionContext = createContext<CompanySessionContextValue>({
@@ -35,6 +47,11 @@ const CompanySessionContext = createContext<CompanySessionContextValue>({
   loading: true,
   applyOrganisationBranding: () => undefined,
   applyUserProfile: () => undefined,
+  applyEntitlement: () => undefined,
+  refreshEntitlements: async () => null,
+  hasModule: () => true,
+  hasAnyModule: () => true,
+  canAccessHref: () => true,
 });
 
 export function useCompanySession() {
@@ -52,15 +69,17 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
       try {
         const user = await getAuthMe();
         let organisation: ApiCompanyOrganisation | null = null;
+        let entitlement: ApiOrganisationEntitlement | null = null;
         if (user.organisationId) {
-          try {
-            organisation = await getOrganisation(user.organisationId);
-          } catch {
-            organisation = null;
-          }
+          const [orgResult, entitlementResult] = await Promise.all([
+            getOrganisation(user.organisationId).catch(() => null),
+            getOrganisationEntitlements().catch(() => null),
+          ]);
+          organisation = orgResult;
+          entitlement = entitlementResult;
         }
         if (!cancelled) {
-          setSession({ user, organisation });
+          setSession({ user, organisation, entitlement });
           readBrandThemeFromOrganisation(organisation);
         }
       } catch {
@@ -101,6 +120,28 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const applyEntitlement = useCallback(
+    (next: ApiOrganisationEntitlement) => {
+      setSession((current) => {
+        if (!current) return current;
+        return { ...current, entitlement: next };
+      });
+    },
+    [],
+  );
+
+  const refreshEntitlements = useCallback(async () => {
+    try {
+      const next = await getOrganisationEntitlements();
+      applyEntitlement(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }, [applyEntitlement]);
+
+  const entitlement = session?.entitlement ?? null;
+
   return (
     <CompanySessionContext.Provider
       value={{
@@ -108,6 +149,13 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
         loading,
         applyOrganisationBranding,
         applyUserProfile,
+        applyEntitlement,
+        refreshEntitlements,
+        hasModule: (moduleId: string) => hasModule(entitlement, moduleId),
+        hasAnyModule: (moduleIds: string[]) =>
+          hasAnyModule(entitlement, moduleIds),
+        canAccessHref: (href: string) =>
+          canAccessNavHref(href, entitlement),
       }}
     >
       {children}

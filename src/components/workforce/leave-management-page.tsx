@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
@@ -17,6 +18,7 @@ import {
   listLeaveRequests,
   listLeaveTypes,
   listLeaveUpcoming,
+  patchLeaveBalance,
   postLeaveRequestDecision,
 } from "@/lib/api";
 import {
@@ -79,6 +81,7 @@ function Avatar({
 }
 
 export function LeaveManagementPage() {
+  const router = useRouter();
   const { openSidebar } = useDashboardShell();
   const [tab, setTab] = useState<LeaveManagementTab>("requests");
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
@@ -101,6 +104,10 @@ export function LeaveManagementPage() {
   const [detailUpcomingId, setDetailUpcomingId] = useState<string | null>(null);
   const [infoRequestLeave, setInfoRequestLeave] =
     useState<LeaveRequest | null>(null);
+  const [adjustBalance, setAdjustBalance] =
+    useState<LeaveBalanceSummary | null>(null);
+  const [adjustValue, setAdjustValue] = useState("");
+  const [adjustSaving, setAdjustSaving] = useState(false);
 
   const clientQuery =
     clientCompany === "all" ? undefined : clientCompany;
@@ -204,8 +211,82 @@ export function LeaveManagementPage() {
   const detailUpcoming =
     upcoming.find((row) => row.id === detailUpcomingId) ?? null;
 
-  function notifyStub(title: string, description: string) {
-    toast.info(title, description);
+  function exportLeaveCsv() {
+    const header = [
+      "Reference",
+      "Employee",
+      "Number",
+      "Type",
+      "Status",
+      "Start",
+      "End",
+      "Days",
+      "Client",
+      "Department",
+    ];
+    const lines = filteredRequests.map((row) =>
+      [
+        row.reference,
+        row.employeeName,
+        row.employeeNumber,
+        row.leaveType,
+        row.status,
+        row.startLabel,
+        row.endLabel,
+        row.businessDays,
+        row.clientCompany ?? "Internal",
+        row.department,
+      ]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+        .join(","),
+    );
+    const blob = new Blob([[header.join(","), ...lines].join("\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `leave-requests-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast.success("Export downloaded", `${filteredRequests.length} leave request(s).`);
+  }
+
+  function openAdjustBalance(row: LeaveBalanceSummary) {
+    setAdjustBalance(row);
+    setAdjustValue(String(row.annualEntitled));
+  }
+
+  async function saveAdjustBalance() {
+    if (!adjustBalance) return;
+    const entitled = Number(adjustValue);
+    if (!Number.isFinite(entitled) || entitled < 0) {
+      toast.error("Invalid entitlement", "Enter a non-negative number of days.");
+      return;
+    }
+    setAdjustSaving(true);
+    try {
+      const updated = await patchLeaveBalance(adjustBalance.id, entitled);
+      const mapped = mapApiLeaveBalance(updated);
+      setBalances((prev) =>
+        prev.map((row) => (row.id === mapped.id ? mapped : row)),
+      );
+      setDetailBalanceId(mapped.id);
+      setAdjustBalance(null);
+      toast.success(
+        "Balance updated",
+        `${mapped.employeeName} annual entitlement is now ${mapped.annualEntitled} days.`,
+      );
+    } catch (error) {
+      toast.error(
+        "Unable to adjust balance",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setAdjustSaving(false);
+    }
   }
 
   function hrCanActOnRequest(request: LeaveRequest) {
@@ -297,9 +378,8 @@ export function LeaveManagementPage() {
       label: "View in attendance",
       separatorBefore: true,
       onClick: () =>
-        notifyStub(
-          "Attendance link",
-          "Approved leave will mark attendance as on-leave automatically.",
+        router.push(
+          `/attendance?employee=${encodeURIComponent(row.employeeNumber)}`,
         ),
     });
     return items;
@@ -320,11 +400,7 @@ export function LeaveManagementPage() {
       },
       {
         label: "Adjust balance",
-        onClick: () =>
-          notifyStub(
-            "Adjust balance",
-            "Manual entitlement adjustments will be audited when the API is live.",
-          ),
+        onClick: () => openAdjustBalance(row),
       },
     ];
   }
@@ -340,12 +416,11 @@ export function LeaveManagementPage() {
         onClick: () => openLeaveRequest(row.requestId),
       },
       {
-        label: "View coverage",
+        label: "View deployments",
         separatorBefore: true,
         onClick: () =>
-          notifyStub(
-            "Coverage plan",
-            "Deployment and roster coverage view will link here.",
+          router.push(
+            `/contracts-deployments?search=${encodeURIComponent(row.employeeName)}`,
           ),
       },
     ];
@@ -383,12 +458,7 @@ export function LeaveManagementPage() {
             </Link>
             <button
               type="button"
-              onClick={() =>
-                notifyStub(
-                  "Export started",
-                  "Leave report export will download when the API is connected.",
-                )
-              }
+              onClick={() => exportLeaveCsv()}
               className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Export
@@ -539,7 +609,11 @@ export function LeaveManagementPage() {
             onApprove={() => applyHrDecision(detailRequest.id, "Approved")}
             onReject={() => applyHrDecision(detailRequest.id, "Rejected")}
             onRequestInfo={() => openInfoRequest(detailRequest)}
-            onStub={notifyStub}
+            onViewAttendance={() =>
+              router.push(
+                `/attendance?employee=${encodeURIComponent(detailRequest.employeeNumber)}`,
+              )
+            }
           />
         </LeaveDetailModal>
       ) : null}
@@ -552,7 +626,7 @@ export function LeaveManagementPage() {
           <BalanceDetail
             record={detailBalance}
             requests={requests}
-            onStub={notifyStub}
+            onAdjust={() => openAdjustBalance(detailBalance)}
             onOpenRequest={(requestId) => openLeaveRequest(requestId)}
           />
         </LeaveDetailModal>
@@ -569,8 +643,61 @@ export function LeaveManagementPage() {
               requests.find((row) => row.id === detailUpcoming.requestId) ?? null
             }
             onOpenRequest={() => openLeaveRequest(detailUpcoming.requestId)}
-            onStub={notifyStub}
+            onViewCoverage={() =>
+              router.push(
+                `/contracts-deployments?search=${encodeURIComponent(detailUpcoming.employeeName)}`,
+              )
+            }
           />
+        </LeaveDetailModal>
+      ) : null}
+
+      {adjustBalance ? (
+        <LeaveDetailModal
+          onClose={() => setAdjustBalance(null)}
+          title="Adjust annual entitlement"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-muted">
+              Update the annual leave entitlement for{" "}
+              <span className="font-semibold text-navy">
+                {adjustBalance.employeeName}
+              </span>{" "}
+              ({adjustBalance.year}).
+            </p>
+            <label className="block text-sm font-medium text-navy">
+              Entitled days
+              <input
+                type="number"
+                min={0}
+                step={1}
+                value={adjustValue}
+                onChange={(event) => setAdjustValue(event.target.value)}
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+              />
+            </label>
+            <p className="text-xs text-muted">
+              Used {adjustBalance.annualUsed} · Pending{" "}
+              {adjustBalance.annualPending}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdjustBalance(null)}
+                className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={adjustSaving}
+                onClick={() => void saveAdjustBalance()}
+                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+              >
+                {adjustSaving ? "Saving…" : "Save entitlement"}
+              </button>
+            </div>
+          </div>
         </LeaveDetailModal>
       ) : null}
 
@@ -911,14 +1038,14 @@ function RequestDetail({
   onApprove,
   onReject,
   onRequestInfo,
-  onStub,
+  onViewAttendance,
 }: {
   record: LeaveRequest;
   canHrAct: boolean;
   onApprove: () => void;
   onReject: () => void;
   onRequestInfo: () => void;
-  onStub: (title: string, description: string) => void;
+  onViewAttendance: () => void;
 }) {
   const informationRequests = record.informationRequests ?? [];
 
@@ -1023,12 +1150,7 @@ function RequestDetail({
         </button>
         <button
           type="button"
-          onClick={() =>
-            onStub(
-              "Attendance link",
-              "Approved leave will mark attendance as on-leave automatically.",
-            )
-          }
+          onClick={onViewAttendance}
           className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
         >
           View in attendance
@@ -1083,12 +1205,12 @@ function ApprovalStepItem({ step }: { step: LeaveApprovalStep }) {
 function BalanceDetail({
   record,
   requests,
-  onStub,
+  onAdjust,
   onOpenRequest,
 }: {
   record: LeaveBalanceSummary;
   requests: LeaveRequest[];
-  onStub: (title: string, description: string) => void;
+  onAdjust: () => void;
   onOpenRequest: (requestId: string) => void;
 }) {
   const annualLeft =
@@ -1156,12 +1278,7 @@ function BalanceDetail({
 
       <button
         type="button"
-        onClick={() =>
-          onStub(
-            "Adjust balance",
-            "Manual entitlement adjustments will be audited when the API is live.",
-          )
-        }
+        onClick={onAdjust}
         className="mt-6 w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
       >
         Adjust balance
@@ -1174,12 +1291,12 @@ function UpcomingDetail({
   record,
   request,
   onOpenRequest,
-  onStub,
+  onViewCoverage,
 }: {
   record: UpcomingLeave;
   request: LeaveRequest | null;
   onOpenRequest: () => void;
-  onStub: (title: string, description: string) => void;
+  onViewCoverage: () => void;
 }) {
   return (
     <DetailShell
@@ -1209,15 +1326,10 @@ function UpcomingDetail({
         </button>
         <button
           type="button"
-          onClick={() =>
-            onStub(
-              "Coverage plan",
-              "Deployment and roster coverage view will link here.",
-            )
-          }
+          onClick={onViewCoverage}
           className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
         >
-          View coverage
+          View deployments
         </button>
       </div>
     </DetailShell>

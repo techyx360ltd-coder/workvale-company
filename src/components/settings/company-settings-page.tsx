@@ -10,6 +10,7 @@ import {
   SecuritySettingsPanel,
   SubscriptionBillingPanel,
 } from "@/components/settings/access-account-panels";
+import { WorkspaceModulesPanel } from "@/components/settings/workspace-modules-panel";
 import {
   CompanyBrandingPanel,
   CompanyInformationPanel,
@@ -91,6 +92,7 @@ function SettingsContent({
         {section === "subscription-billing" ? (
           <SubscriptionBillingPanel />
         ) : null}
+        {section === "workspace-modules" ? <WorkspaceModulesPanel /> : null}
         {section === "notification-preferences" ? (
           <NotificationPreferencesPanel />
         ) : null}

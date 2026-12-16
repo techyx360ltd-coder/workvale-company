@@ -3,7 +3,8 @@ export type IntegrationCategory =
   | "Payroll & Finance"
   | "Attendance"
   | "HR & Productivity"
-  | "Developer";
+  | "Developer"
+  | "Data import";
 
 export type IntegrationStatus =
   | "Connected"
@@ -13,16 +14,40 @@ export type IntegrationStatus =
 
 export type IntegrationRecord = {
   id: string;
+  slug?: string;
   name: string;
   provider: string;
-  category: IntegrationCategory;
+  category: IntegrationCategory | string;
   description: string;
   status: IntegrationStatus;
   lastSync: string | null;
+  lastSyncAt?: string | null;
   accent: string;
   initials: string;
+  logoKey?: string | null;
+  logoUrl?: string | null;
   features: string[];
+  config?: {
+    kind?: string;
+    providerType?: string;
+    importTargets?: string[];
+  };
 };
+
+export function formatIntegrationLastSync(
+  lastSyncAt: string | null | undefined,
+  fallback: string | null = null,
+) {
+  if (!lastSyncAt) return fallback;
+  const date = new Date(lastSyncAt);
+  if (Number.isNaN(date.getTime())) return fallback;
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export const integrationCategoryOptions: IntegrationCategory[] = [
   "Messaging",
@@ -30,6 +55,7 @@ export const integrationCategoryOptions: IntegrationCategory[] = [
   "Attendance",
   "HR & Productivity",
   "Developer",
+  "Data import",
 ];
 
 export const integrationStatusOptions: IntegrationStatus[] = [

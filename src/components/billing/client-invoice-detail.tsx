@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { ClientInvoiceView } from "@/components/billing/client-invoice-view";
 import {
   approveClientInvoice,
+  downloadClientInvoicePdf,
   issueClientInvoice,
   recordClientInvoicePayment,
   rejectClientInvoice,
+  sendClientInvoice,
   submitClientInvoice,
   updateClientInvoiceDraft,
   voidClientInvoice,
@@ -161,6 +163,34 @@ export function ClientInvoiceDetail({
               </button>
               <button
                 type="button"
+                disabled={busy}
+                onClick={() =>
+                  void (async () => {
+                    setBusy(true);
+                    try {
+                      await downloadClientInvoicePdf(
+                        invoice.id,
+                        `Invoice-${invoice.invoiceNumber}.pdf`,
+                      );
+                      toast.success("PDF downloaded");
+                    } catch (error) {
+                      toast.error(
+                        "Unable to download PDF",
+                        error instanceof Error
+                          ? error.message
+                          : "Please try again.",
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  })()
+                }
+                className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
+              >
+                Download PDF
+              </button>
+              <button
+                type="button"
                 onClick={onClose}
                 className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
               >
@@ -259,6 +289,48 @@ export function ClientInvoiceDetail({
                 }
               >
                 Issue invoice
+              </ActionButton>
+            ) : null}
+            {invoice.status === "issued" ||
+            invoice.status === "partially_paid" ||
+            invoice.status === "overdue" ||
+            invoice.status === "paid" ? (
+              <ActionButton
+                disabled={busy}
+                onClick={() =>
+                  void (async () => {
+                    setBusy(true);
+                    try {
+                      const next = await sendClientInvoice(invoice.id);
+                      onChanged(next);
+                      if (next.delivery?.skipped) {
+                        toast.success(
+                          "Invoice logged (email offline)",
+                          next.delivery.message ||
+                            `Would send to ${next.delivery.recipients.join(", ")} with PDF`,
+                        );
+                      } else {
+                        toast.success(
+                          "Invoice sent to client",
+                          `${next.delivery?.recipients?.join(", ") || "Delivery queued."}${
+                            next.delivery?.pdfAttached ? " · PDF attached" : ""
+                          }`,
+                        );
+                      }
+                    } catch (error) {
+                      toast.error(
+                        "Unable to send invoice",
+                        error instanceof Error
+                          ? error.message
+                          : "Please try again.",
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  })()
+                }
+              >
+                Send to client
               </ActionButton>
             ) : null}
             {invoice.status !== "void" &&
