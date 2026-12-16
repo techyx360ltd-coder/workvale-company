@@ -13,6 +13,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
@@ -457,14 +458,16 @@ export function ContractsDeploymentsPage() {
           </div>
 
           {loading && filtered.length === 0 ? (
-            <EmptyState
-              title="Loading…"
-              description="Fetching contracts and deployments."
-              actionLabel="Refresh"
-              onAction={() => void loadData()}
-            />
+            <div className="px-6 py-16 text-center">
+              <p className="text-sm text-muted">
+                Fetching contracts and deployments…
+              </p>
+            </div>
           ) : filtered.length === 0 ? (
             <EmptyState
+              variant={
+                tab === "contracts" ? "contracts" : "deployments"
+              }
               title={
                 tab === "contracts"
                   ? "No contracts match your filters."
@@ -1371,28 +1374,3 @@ function StatCard({
   );
 }
 
-function EmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  actionLabel: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="px-6 py-16 text-center">
-      <h3 className="text-lg font-semibold text-navy">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">{description}</p>
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-      >
-        {actionLabel}
-      </button>
-    </div>
-  );
-}

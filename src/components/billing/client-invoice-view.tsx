@@ -7,12 +7,11 @@ import type {
   ApiClientInvoiceLine,
   ApiClientInvoiceSignatory,
 } from "@/lib/api";
+import { formatMoney } from "@/lib/money";
+import { printDocument, usePrintDocument } from "@/lib/use-print-document";
 
 function money(currency: string, value: number) {
-  return `${currency} ${value.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatMoney(value, currency);
 }
 
 function statusLabel(status: ApiClientInvoice["status"]) {
@@ -34,6 +33,7 @@ export function ClientInvoiceView({
   signatory: ApiClientInvoiceSignatory | null;
   onClose: () => void;
 }) {
+  usePrintDocument();
   const companyName = issuer.tradingName || issuer.name;
   const displayLines = lines.filter((line) => line.kind !== "tax");
   const taxLines = lines.filter((line) => line.kind === "tax");
@@ -49,7 +49,7 @@ export function ClientInvoiceView({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => printDocument()}
               className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Print
@@ -64,7 +64,10 @@ export function ClientInvoiceView({
           </div>
         </div>
 
-        <article className="mt-4 border border-border print:mt-0 print:border-0">
+        <article
+          data-print-root
+          className="mt-4 border border-border print:mt-0 print:border-0"
+        >
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-5">
             <div className="flex items-start gap-3">
               {issuer.logoUrl ? (
@@ -275,7 +278,7 @@ export function ClientInvoiceView({
                 <p className="text-xs text-muted">{signatory.jobTitle}</p>
               ) : null}
               {!signatory?.signatureUrl ? (
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1 text-xs text-muted print:hidden">
                   Upload a signature in My Profile to show it here.
                 </p>
               ) : null}

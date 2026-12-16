@@ -1,6 +1,8 @@
 "use client";
 
 import type { ApiPayrollPayslip } from "@/lib/api";
+import { formatAmount, formatMoney } from "@/lib/money";
+import { printDocument, usePrintDocument } from "@/lib/use-print-document";
 
 export function PayslipView({
   payslip,
@@ -9,6 +11,7 @@ export function PayslipView({
   payslip: ApiPayrollPayslip;
   onClose: () => void;
 }) {
+  usePrintDocument();
   const snap = payslip.snapshot;
   if (!snap) {
     return (
@@ -41,7 +44,7 @@ export function PayslipView({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => printDocument()}
               className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Print
@@ -56,7 +59,10 @@ export function PayslipView({
           </div>
         </div>
 
-        <article className="mt-4 border border-border print:border-0">
+        <article
+          data-print-root
+          className="mt-4 border border-border print:border-0"
+        >
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-4">
             <div className="flex items-start gap-3">
               {snap.company.logoUrl ? (
@@ -109,7 +115,7 @@ export function PayslipView({
                 Net pay
               </p>
               <p className="mt-1 text-2xl font-bold text-navy">
-                {snap.period.currency} {snap.totals.net.toLocaleString()}
+                {formatMoney(snap.totals.net, snap.period.currency)}
               </p>
               <p className="text-xs capitalize text-muted">
                 Payment: {snap.paymentStatus}
@@ -166,7 +172,7 @@ function LineBlock({
             >
               <span className="text-navy">{line.name}</span>
               <span className="font-semibold text-navy">
-                {line.amount.toLocaleString()}
+                {formatAmount(line.amount)}
               </span>
             </li>
           ))}
@@ -193,7 +199,7 @@ function Total({
       <p
         className={`font-semibold ${emphasize ? "text-lg text-primary" : "text-navy"}`}
       >
-        {currency} {value.toLocaleString()}
+        {formatMoney(value, currency)}
       </p>
     </div>
   );

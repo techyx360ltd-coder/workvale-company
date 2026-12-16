@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   RowActionsMenu,
   type RowActionItem,
@@ -17,6 +18,12 @@ import {
   type ApiSalaryPayType,
   type ApiSalaryStructureListItem,
 } from "@/lib/api";
+import {
+  formatAmountInput,
+  formatMoney,
+  parseAmount,
+  toApiAmountNumber,
+} from "@/lib/money";
 import { toast } from "@/lib/toast";
 
 type ReadyFilter = "all" | "ready" | "missing";
@@ -125,9 +132,11 @@ export function SalaryStructuresPanel() {
         {loading ? (
           <p className="px-5 py-10 text-sm text-muted">Loading…</p>
         ) : items.length === 0 ? (
-          <p className="px-5 py-10 text-sm text-muted">
-            No employees match these filters.
-          </p>
+          <EmptyState
+            variant="search"
+            title="No employees match these filters"
+            description="Try adjusting search, readiness, or category filters."
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[900px] w-full text-left text-sm whitespace-nowrap">
@@ -159,7 +168,7 @@ export function SalaryStructuresPanel() {
                     </td>
                     <td className="px-5 py-3.5 text-navy">
                       {row.basicAmount != null
-                        ? `${row.currency ?? ""} ${row.basicAmount.toLocaleString()}`.trim()
+                        ? formatMoney(row.basicAmount, row.currency ?? "NGN")
                         : "—"}
                     </td>
                     <td className="px-5 py-3.5">
@@ -280,7 +289,9 @@ function StructureEditorModal({
         const structure = data.structure;
         setPayType(structure?.payType ?? data.suggested.payType);
         setCurrency(structure?.currency ?? data.suggested.currency);
-        setBasicAmount(String(structure?.basicAmount ?? 0));
+        setBasicAmount(
+          formatAmountInput(String(structure?.basicAmount ?? 0)),
+        );
         setNotes(structure?.notes ?? "");
         const amounts: Record<string, string> = {};
         for (const component of data.suggested.components) {
@@ -288,11 +299,13 @@ function StructureEditorModal({
           const existing = structure?.lines.find(
             (line) => line.componentId === component.id,
           );
-          amounts[component.id] = String(
-            existing?.amount ??
-              (component.calculation === "fixed"
-                ? component.defaultAmount ?? 0
-                : 0),
+          amounts[component.id] = formatAmountInput(
+            String(
+              existing?.amount ??
+                (component.calculation === "fixed"
+                  ? component.defaultAmount ?? 0
+                  : 0),
+            ),
           );
         }
         setLineAmounts(amounts);
@@ -332,11 +345,11 @@ function StructureEditorModal({
   }, [employeeId, onClose]);
 
   const estimated = useMemo(() => {
-    const basic = Number(basicAmount) || 0;
+    const basic = parseAmount(basicAmount) || 0;
     let earnings = 0;
     let deductions = 0;
     for (const component of components) {
-      const amount = Number(lineAmounts[component.id]) || 0;
+      const amount = parseAmount(lineAmounts[component.id]) || 0;
       if (component.kind === "earning") earnings += amount;
       else deductions += amount;
     }
@@ -349,8 +362,8 @@ function StructureEditorModal({
   }, [basicAmount, components, lineAmounts]);
 
   async function save() {
-    const basic = Number(basicAmount);
-    if (!Number.isFinite(basic) || basic < 0) {
+    const basic = toApiAmountNumber(basicAmount);
+    if (basic == null || basic < 0) {
       toast.error("Invalid basic", "Enter a valid basic amount.");
       return;
     }
@@ -363,7 +376,7 @@ function StructureEditorModal({
         notes: notes.trim() || undefined,
         lines: components.map((component) => ({
           componentId: component.id,
-          amount: Number(lineAmounts[component.id]) || 0,
+          amount: toApiAmountNumber(lineAmounts[component.id]) || 0,
         })),
         isActive: true,
       };
@@ -485,10 +498,20 @@ function StructureEditorModal({
               <label className="block text-sm font-medium text-navy">
                 Basic amount
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   className={fieldClass()}
                   value={basicAmount}
-                  onChange={(event) => setBasicAmount(event.target.value)}
+                  placeholder="0.00"
+                  onChange={(event) =>
+                    setBasicAmount(formatAmountInput(event.target.value))
+                  }
+                  onBlur={() => {
+                    const normalized = toApiAmountNumber(basicAmount);
+                    if (normalized == null) return;
+                    setBasicAmount(formatAmountInput(normalized.toFixed(2)));
+                  }}
                 />
               </label>
               <div className="space-y-2">
@@ -496,7 +519,7 @@ function StructureEditorModal({
                 {components.map((component) => (
                   <label
                     key={component.id}
-                    className="grid grid-cols-[1fr_120px] items-center gap-3 rounded-xl border border-border bg-surface/40 px-3 py-2"
+                    className="grid grid-cols-[1fr_140px] items-center gap-3 rounded-xl border border-border bg-surface/40 px-3 py-2"
                   >
                     <span className="text-sm text-navy">
                       {component.name}
@@ -505,15 +528,29 @@ function StructureEditorModal({
                       </span>
                     </span>
                     <input
-                      type="number"
-                      className="h-10 rounded-lg border border-border bg-white px-2 text-sm text-navy outline-none focus:border-primary"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      className="h-10 rounded-lg border border-border bg-white px-2 text-right text-sm text-navy outline-none focus:border-primary"
                       value={lineAmounts[component.id] ?? "0"}
+                      placeholder="0.00"
                       onChange={(event) =>
                         setLineAmounts((prev) => ({
                           ...prev,
-                          [component.id]: event.target.value,
+                          [component.id]: formatAmountInput(event.target.value),
                         }))
                       }
+                      onBlur={() => {
+                        const raw = lineAmounts[component.id] ?? "0";
+                        const normalized = toApiAmountNumber(raw);
+                        if (normalized == null) return;
+                        setLineAmounts((prev) => ({
+                          ...prev,
+                          [component.id]: formatAmountInput(
+                            normalized.toFixed(2),
+                          ),
+                        }));
+                      }}
                     />
                   </label>
                 ))}
@@ -529,7 +566,7 @@ function StructureEditorModal({
               <div className="rounded-xl border border-border bg-surface/50 px-4 py-3 text-sm text-navy">
                 Estimated net (before attendance rules):{" "}
                 <span className="font-semibold">
-                  {currency} {estimated.net.toLocaleString()}
+                  {formatMoney(estimated.net, currency)}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">

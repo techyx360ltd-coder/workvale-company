@@ -1,10 +1,5 @@
-﻿import { ModulePage } from "@/components/dashboard/module-page";
+﻿import { PaymentsReceivablesPage } from "@/components/finance/payments-receivables-page";
 
 export default function Page() {
-  return (
-    <ModulePage
-      breadcrumb={"Payroll & Finance / Payments & Receivables"}
-      title={"Payments & Receivables"}
-    />
-  );
+  return <PaymentsReceivablesPage />;
 }

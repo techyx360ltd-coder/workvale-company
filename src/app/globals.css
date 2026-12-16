@@ -157,3 +157,35 @@ body {
 .delay-4 {
   animation-delay: 320ms;
 }
+
+/**
+ * Isolate print/PDF output to a single document root.
+ * Views set body.wv-print-document + [data-print-root] while printing.
+ */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body.wv-print-document * {
+    visibility: hidden !important;
+  }
+
+  body.wv-print-document [data-print-root],
+  body.wv-print-document [data-print-root] * {
+    visibility: visible !important;
+  }
+
+  body.wv-print-document [data-print-root] {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+    overflow: visible !important;
+  }
+}

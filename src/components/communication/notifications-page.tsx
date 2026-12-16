@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   listAnnouncementInbox,
   type ApiInboxAnnouncement,
@@ -166,19 +167,17 @@ export function NotificationsPage() {
               Loading notifications…
             </div>
           ) : items.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-              <h3 className="text-lg font-semibold text-navy">
-                No announcements yet
-              </h3>
-              <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-                When Workvale publishes a notice for your company, it will show
-                up here.
-              </p>
-            </div>
+            <EmptyState
+              variant="notifications"
+              title="No announcements yet"
+              description="When Workvale publishes a notice for your company, it will show up here."
+            />
           ) : filtered.length === 0 ? (
-            <div className="px-6 py-16 text-center text-sm text-muted">
-              No announcements match these filters.
-            </div>
+            <EmptyState
+              variant="search"
+              title="No announcements match these filters"
+              description="Try a different priority filter or clear search."
+            />
           ) : (
             <div className="grid min-h-[28rem] lg:grid-cols-[minmax(0,22rem)_1fr]">
               <aside className="border-b border-border lg:border-r lg:border-b-0">

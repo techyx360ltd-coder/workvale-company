@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   RowActionsMenu,
   type RowActionItem,
@@ -17,6 +18,7 @@ import {
   type ApiClientBillingPeriod,
   type ApiClientInvoice,
 } from "@/lib/api";
+import { formatMoney } from "@/lib/money";
 import { toast } from "@/lib/toast";
 
 export function BillingPeriodsPanel({
@@ -149,10 +151,13 @@ export function BillingPeriodsPanel({
         {loading ? (
           <p className="px-5 py-10 text-sm text-muted">Loading…</p>
         ) : items.length === 0 ? (
-          <p className="px-5 py-10 text-sm text-muted">
-            No billing periods yet. Create one to generate client invoice
-            drafts.
-          </p>
+          <EmptyState
+            variant="billing"
+            title="No billing periods yet"
+            description="Create a period to generate client invoice drafts from deployments and contracts."
+            actionLabel="+ New period"
+            onAction={() => setCompose(true)}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[920px] w-full text-left text-sm whitespace-nowrap">
@@ -195,7 +200,7 @@ export function BillingPeriodsPanel({
                     </td>
                     <td className="px-5 py-3.5 font-semibold text-navy">
                       {row.generatedAt
-                        ? `${row.currency} ${row.totalAmount.toLocaleString()}`
+                        ? formatMoney(row.totalAmount, row.currency)
                         : "—"}
                     </td>
                     <td className="px-5 py-3.5">
@@ -302,36 +307,49 @@ function PeriodDetail({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="text-sm font-semibold text-primary hover:underline"
-          >
-            ← Back to periods
-          </button>
-          <h2 className="mt-2 text-xl font-bold text-navy">{period.name}</h2>
-          <p className="mt-1 text-sm text-muted">
-            {period.startDate} → {period.endDate} ·{" "}
-            <PeriodStatusPill status={period.status} />
-          </p>
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-navy"
+      >
+        <span aria-hidden>←</span>
+        Back to periods
+      </button>
+
+      <section className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-semibold tracking-tight text-navy sm:text-2xl">
+                {period.name}
+              </h2>
+              <PeriodStatusPill status={period.status} />
+            </div>
+            <p className="mt-1.5 text-sm text-muted">
+              {formatPeriodRange(period.startDate, period.endDate)}
+              {period.currency ? ` · ${period.currency}` : ""}
+            </p>
+            <p className="mt-2 text-sm text-muted">
+              Generate client invoice drafts for this billing period, then open
+              each invoice to review and issue.
+            </p>
+          </div>
+          {canGenerate ? (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => void generate()}
+              className="shrink-0 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+            >
+              {generating
+                ? "Generating…"
+                : period.generatedAt
+                  ? "Regenerate drafts"
+                  : "Generate drafts"}
+            </button>
+          ) : null}
         </div>
-        {canGenerate ? (
-          <button
-            type="button"
-            disabled={generating}
-            onClick={() => void generate()}
-            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
-          >
-            {generating
-              ? "Generating…"
-              : period.generatedAt
-                ? "Regenerate drafts"
-                : "Generate drafts"}
-          </button>
-        ) : null}
-      </div>
+      </section>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MiniStat label="Clients" value={period.clientCount} />
@@ -339,15 +357,17 @@ function PeriodDetail({
         <MiniStat label="Warnings" value={period.warningCount} />
         <MiniStat
           label="Total"
-          value={`${period.currency} ${period.totalAmount.toLocaleString()}`}
+          value={formatMoney(period.totalAmount, period.currency)}
         />
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
         {invoices.length === 0 ? (
-          <p className="px-5 py-10 text-sm text-muted">
-            No invoices in this period yet. Generate drafts to create them.
-          </p>
+          <EmptyState
+            variant="invoice"
+            title="No invoices in this period yet"
+            description="Generate drafts to create client invoices from deployments and contract fees."
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[880px] w-full text-left text-sm whitespace-nowrap">
@@ -380,10 +400,10 @@ function PeriodDetail({
                       {row.status.replaceAll("_", " ")}
                     </td>
                     <td className="px-5 py-3.5 font-semibold text-navy">
-                      {row.currency} {row.totalAmount.toLocaleString()}
+                      {formatMoney(row.totalAmount, row.currency)}
                     </td>
                     <td className="px-5 py-3.5 text-navy">
-                      {row.currency} {row.balanceDue.toLocaleString()}
+                      {formatMoney(row.balanceDue, row.currency)}
                     </td>
                     <td className="px-5 py-3.5">
                       <button
@@ -564,18 +584,34 @@ function MiniStat({
   );
 }
 
+function formatPeriodRange(startDate: string, endDate: string) {
+  return `${formatPeriodDate(startDate)} – ${formatPeriodDate(endDate)}`;
+}
+
+function formatPeriodDate(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 function PeriodStatusPill({ status }: { status: string }) {
   const tone =
     status === "ready" || status === "closed"
       ? "bg-primary-soft text-primary"
       : status === "invoicing"
         ? "bg-[#eef2ff] text-[#2857FF]"
-        : "bg-surface text-muted";
+        : status === "draft"
+          ? "bg-[#fff4e5] text-warning"
+          : "bg-surface text-muted";
   return (
     <span
       className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${tone}`}
     >
-      {status}
+      {status.replaceAll("_", " ")}
     </span>
   );
 }

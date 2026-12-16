@@ -11,15 +11,43 @@ import { useCompanySession } from "@/components/dashboard/company-session-provid
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
+  createClientInvoice,
   getClientInvoice,
   listClientInvoices,
+  listClients,
   refreshClientBillingOverdue,
+  type ApiClient,
   type ApiClientInvoice,
   type ApiClientInvoiceStatus,
 } from "@/lib/api";
 import { displayName } from "@/lib/company-session";
+import {
+  formatAmountInput,
+  formatMoney,
+  parseAmount,
+  toApiAmountNumber,
+} from "@/lib/money";
 import { toast } from "@/lib/toast";
+
+type CreateLine = {
+  key: string;
+  description: string;
+  quantity: string;
+  unitAmount: string;
+};
+
+function monthBounds(date = new Date()) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const end = new Date(year, month + 1, 0);
+  return {
+    start: `${year}-${pad(month + 1)}-01`,
+    end: `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`,
+  };
+}
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "all", label: "All statuses" },
@@ -36,20 +64,18 @@ const STATUS_OPTIONS: { value: string; label: string }[] = [
 type TabId = "periods" | "invoices";
 
 function money(currency: string, value: number) {
-  return `${currency} ${value.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatMoney(value, currency);
 }
 
 export function ClientInvoicingPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const clientIdFilter = searchParams.get("clientId") || undefined;
+  const invoiceIdParam = searchParams.get("invoiceId") || undefined;
   const { openSidebar } = useDashboardShell();
   const { session } = useCompanySession();
   const [tab, setTab] = useState<TabId>(
-    clientIdFilter ? "invoices" : "periods",
+    clientIdFilter || invoiceIdParam ? "invoices" : "periods",
   );
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<ApiClientInvoice[]>([]);
@@ -62,6 +88,7 @@ export function ClientInvoicingPage() {
     null,
   );
   const [refreshingOverdue, setRefreshingOverdue] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -111,7 +138,7 @@ export function ClientInvoicingPage() {
     [items],
   );
 
-  async function openDetail(invoiceId: string) {
+  const openDetail = useCallback(async (invoiceId: string) => {
     setOpeningId(invoiceId);
     try {
       const detail = await getClientInvoice(invoiceId);
@@ -140,7 +167,12 @@ export function ClientInvoicingPage() {
     } finally {
       setOpeningId(null);
     }
-  }
+  }, [session?.user]);
+
+  useEffect(() => {
+    if (!invoiceIdParam) return;
+    void openDetail(invoiceIdParam);
+  }, [invoiceIdParam, openDetail]);
 
   async function refreshOverdue() {
     setRefreshingOverdue(true);
@@ -190,14 +222,23 @@ export function ClientInvoicingPage() {
             ) : null}
           </div>
           {tab === "invoices" ? (
-            <button
-              type="button"
-              disabled={refreshingOverdue}
-              onClick={() => void refreshOverdue()}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-            >
-              {refreshingOverdue ? "Refreshing…" : "Refresh overdue"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+              >
+                Create invoice
+              </button>
+              <button
+                type="button"
+                disabled={refreshingOverdue}
+                onClick={() => void refreshOverdue()}
+                className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
+              >
+                {refreshingOverdue ? "Refreshing…" : "Refresh overdue"}
+              </button>
+            </div>
           ) : null}
         </div>
 
@@ -293,15 +334,13 @@ export function ClientInvoicingPage() {
               {loading ? (
                 <p className="px-5 py-10 text-sm text-muted">Loading invoices…</p>
               ) : items.length === 0 ? (
-                <div className="px-5 py-10">
-                  <p className="text-sm font-semibold text-navy">
-                    No invoices yet
-                  </p>
-                  <p className="mt-1 text-sm text-muted">
-                    Create a billing period and generate drafts, then manage
-                    approval and issue here.
-                  </p>
-                </div>
+                <EmptyState
+                  variant="invoice"
+                  title="No invoices yet"
+                  description="Create a manual invoice, or generate drafts from a billing period."
+                  actionLabel="Create invoice"
+                  onAction={() => setCreateOpen(true)}
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="min-w-[900px] w-full text-left text-sm whitespace-nowrap">
@@ -367,6 +406,18 @@ export function ClientInvoicingPage() {
         )}
       </div>
 
+      {createOpen ? (
+        <CreateInvoiceModal
+          defaultClientId={clientIdFilter}
+          onClose={() => setCreateOpen(false)}
+          onCreated={async (invoiceId) => {
+            setCreateOpen(false);
+            await load();
+            await openDetail(invoiceId);
+          }}
+        />
+      ) : null}
+
       {openInvoice ? (
         <ClientInvoiceDetail
           detail={openInvoice}
@@ -379,6 +430,283 @@ export function ClientInvoicingPage() {
       ) : null}
     </>
   );
+}
+
+function CreateInvoiceModal({
+  defaultClientId,
+  onClose,
+  onCreated,
+}: {
+  defaultClientId?: string;
+  onClose: () => void;
+  onCreated: (invoiceId: string) => Promise<void>;
+}) {
+  const bounds = monthBounds();
+  const [saving, setSaving] = useState(false);
+  const [clients, setClients] = useState<ApiClient[]>([]);
+  const [clientId, setClientId] = useState(defaultClientId || "");
+  const [periodStart, setPeriodStart] = useState(bounds.start);
+  const [periodEnd, setPeriodEnd] = useState(bounds.end);
+  const [dueDate, setDueDate] = useState("");
+  const [notes, setNotes] = useState("");
+  const [lines, setLines] = useState<CreateLine[]>([
+    {
+      key: "line-1",
+      description: "",
+      quantity: "1",
+      unitAmount: "",
+    },
+  ]);
+
+  useEffect(() => {
+    void listClients("active")
+      .then((data) => {
+        const rows = Array.isArray(data) ? data : [];
+        setClients(rows);
+        if (!defaultClientId && rows.length === 1) {
+          setClientId(rows[0].id);
+        }
+      })
+      .catch(() => setClients([]));
+  }, [defaultClientId]);
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!clientId) {
+      toast.error("Client required", "Select a client to invoice.");
+      return;
+    }
+    if (lines.length === 0) {
+      toast.error("Lines required", "Add at least one invoice line.");
+      return;
+    }
+
+    const payloadLines = lines.map((line) => {
+      const quantity = parseAmount(line.quantity) ?? 0;
+      const unitAmount = toApiAmountNumber(line.unitAmount) ?? 0;
+      return {
+        description: line.description.trim(),
+        quantity,
+        unitAmount,
+        kind: "adjustment" as const,
+      };
+    });
+
+    if (payloadLines.some((line) => !line.description)) {
+      toast.error("Description required", "Every line needs a description.");
+      return;
+    }
+    if (payloadLines.some((line) => line.quantity <= 0)) {
+      toast.error("Quantity required", "Each line needs a quantity above zero.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const created = await createClientInvoice({
+        clientId,
+        periodStart,
+        periodEnd,
+        dueDate: dueDate || undefined,
+        notes: notes.trim() || undefined,
+        lines: payloadLines,
+      });
+      toast.success("Draft invoice created");
+      await onCreated(created.invoice.id);
+    } catch (error) {
+      toast.error(
+        "Unable to create invoice",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
+      <form
+        onSubmit={(event) => void onSubmit(event)}
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
+      >
+        <h3 className="text-lg font-bold text-navy">Create invoice</h3>
+        <p className="mt-1 text-sm text-muted">
+          Start a draft invoice for a client. You can edit lines before
+          submitting for approval.
+        </p>
+
+        <div className="mt-4 space-y-3">
+          <CustomSelect
+            label="Client"
+            value={clientId}
+            onChange={setClientId}
+            options={[
+              { value: "", label: "Select client" },
+              ...clients.map((client) => ({
+                value: client.id,
+                label: client.name,
+              })),
+            ]}
+          />
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block text-sm font-medium text-navy">
+              Period start
+              <input
+                required
+                type="date"
+                value={periodStart}
+                onChange={(event) => setPeriodStart(event.target.value)}
+                className={`mt-1 w-full ${fieldClass()}`}
+              />
+            </label>
+            <label className="block text-sm font-medium text-navy">
+              Period end
+              <input
+                required
+                type="date"
+                value={periodEnd}
+                onChange={(event) => setPeriodEnd(event.target.value)}
+                className={`mt-1 w-full ${fieldClass()}`}
+              />
+            </label>
+            <label className="block text-sm font-medium text-navy">
+              Due date
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(event) => setDueDate(event.target.value)}
+                className={`mt-1 w-full ${fieldClass()}`}
+              />
+            </label>
+          </div>
+
+          <label className="block text-sm font-medium text-navy">
+            Notes
+            <input
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              className={`mt-1 w-full ${fieldClass()}`}
+            />
+          </label>
+
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-navy">Line items</p>
+              <button
+                type="button"
+                onClick={() =>
+                  setLines((prev) => [
+                    ...prev,
+                    {
+                      key: `line-${Date.now()}`,
+                      description: "",
+                      quantity: "1",
+                      unitAmount: "",
+                    },
+                  ])
+                }
+                className="text-sm font-semibold text-primary hover:underline"
+              >
+                Add line
+              </button>
+            </div>
+            <div className="mt-2 space-y-2">
+              {lines.map((line) => (
+                <div
+                  key={line.key}
+                  className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_88px_120px_auto]"
+                >
+                  <input
+                    value={line.description}
+                    onChange={(event) =>
+                      setLines((prev) =>
+                        prev.map((row) =>
+                          row.key === line.key
+                            ? { ...row, description: event.target.value }
+                            : row,
+                        ),
+                      )
+                    }
+                    placeholder="Description"
+                    className={fieldClass()}
+                  />
+                  <input
+                    value={line.quantity}
+                    onChange={(event) =>
+                      setLines((prev) =>
+                        prev.map((row) =>
+                          row.key === line.key
+                            ? {
+                                ...row,
+                                quantity: formatAmountInput(event.target.value),
+                              }
+                            : row,
+                        ),
+                      )
+                    }
+                    placeholder="Qty"
+                    className={fieldClass()}
+                  />
+                  <input
+                    value={line.unitAmount}
+                    onChange={(event) =>
+                      setLines((prev) =>
+                        prev.map((row) =>
+                          row.key === line.key
+                            ? {
+                                ...row,
+                                unitAmount: formatAmountInput(
+                                  event.target.value,
+                                ),
+                              }
+                            : row,
+                        ),
+                      )
+                    }
+                    placeholder="Unit amount"
+                    className={fieldClass()}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLines((prev) =>
+                        prev.filter((row) => row.key !== line.key),
+                      )
+                    }
+                    className="text-xs font-semibold text-danger hover:underline sm:justify-self-end"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+          >
+            {saving ? "Creating…" : "Create draft"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function fieldClass() {
+  return "h-10 rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
 }
 
 function StatusPill({ status }: { status: ApiClientInvoiceStatus }) {

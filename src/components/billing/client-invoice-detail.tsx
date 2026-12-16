@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClientInvoiceView } from "@/components/billing/client-invoice-view";
 import {
   approveClientInvoice,
@@ -8,6 +8,7 @@ import {
   recordClientInvoicePayment,
   rejectClientInvoice,
   submitClientInvoice,
+  updateClientInvoiceDraft,
   voidClientInvoice,
   type ApiClientInvoice,
   type ApiClientInvoiceApprovalStep,
@@ -17,7 +18,20 @@ import {
   type ApiClientInvoicePayment,
   type ApiClientInvoiceSignatory,
 } from "@/lib/api";
+import {
+  formatAmountInput,
+  formatMoney,
+  parseAmount,
+  toApiAmountNumber,
+} from "@/lib/money";
 import { toast } from "@/lib/toast";
+
+type DraftLine = {
+  key: string;
+  description: string;
+  quantity: string;
+  unitAmount: string;
+};
 
 export type InvoiceDetailBundle = {
   invoice: ApiClientInvoice;
@@ -30,10 +44,7 @@ export type InvoiceDetailBundle = {
 };
 
 function money(currency: string, value: number) {
-  return `${currency} ${value.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatMoney(value, currency);
 }
 
 export function ClientInvoiceDetail({
@@ -54,7 +65,26 @@ export function ClientInvoiceDetail({
     new Date().toISOString().slice(0, 10),
   );
   const [payRef, setPayRef] = useState("");
+  const [notes, setNotes] = useState(detail.invoice.notes ?? "");
+  const [dueDate, setDueDate] = useState(detail.invoice.dueDate ?? "");
+  const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
   const { invoice } = detail;
+  const canEditDraft = invoice.status === "draft";
+
+  useEffect(() => {
+    setNotes(detail.invoice.notes ?? "");
+    setDueDate(detail.invoice.dueDate ?? "");
+    setDraftLines(
+      detail.lines
+        .filter((line) => line.kind !== "tax")
+        .map((line, index) => ({
+          key: line.id || `line-${index}`,
+          description: line.description,
+          quantity: String(line.quantity),
+          unitAmount: formatAmountInput(String(line.unitAmount)),
+        })),
+    );
+  }, [detail]);
 
   async function run(
     successLabel: string,
@@ -74,6 +104,34 @@ export function ClientInvoiceDetail({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveDraft() {
+    if (draftLines.length === 0) {
+      toast.error("Lines required", "Add at least one invoice line.");
+      return;
+    }
+    const lines = draftLines.map((line) => {
+      const quantity = parseAmount(line.quantity) ?? 0;
+      const unitAmount = toApiAmountNumber(line.unitAmount) ?? 0;
+      return {
+        description: line.description.trim(),
+        quantity,
+        unitAmount,
+        kind: "adjustment" as const,
+      };
+    });
+    if (lines.some((line) => !line.description)) {
+      toast.error("Description required", "Every line needs a description.");
+      return;
+    }
+    await run("Draft saved", "Unable to save draft", () =>
+      updateClientInvoiceDraft(invoice.id, {
+        notes: notes.trim(),
+        dueDate: dueDate || null,
+        lines,
+      }),
+    );
   }
 
   return (
@@ -138,6 +196,14 @@ export function ClientInvoiceDetail({
           ) : null}
 
           <div className="mt-5 flex flex-wrap gap-2">
+            {canEditDraft ? (
+              <ActionButton
+                disabled={busy}
+                onClick={() => void saveDraft()}
+              >
+                Save draft
+              </ActionButton>
+            ) : null}
             {invoice.status === "draft" ? (
               <ActionButton
                 disabled={busy}
@@ -229,11 +295,19 @@ export function ClientInvoiceDetail({
                 <label className="block text-sm font-medium text-navy">
                   Amount
                   <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     value={payAmount}
-                    onChange={(event) => setPayAmount(event.target.value)}
+                    onChange={(event) =>
+                      setPayAmount(formatAmountInput(event.target.value))
+                    }
+                    onBlur={() => {
+                      const normalized = toApiAmountNumber(payAmount);
+                      if (normalized == null) return;
+                      setPayAmount(formatAmountInput(normalized.toFixed(2)));
+                    }}
+                    placeholder="0.00"
                     className={fieldClass()}
                   />
                 </label>
@@ -257,11 +331,15 @@ export function ClientInvoiceDetail({
               </div>
               <button
                 type="button"
-                disabled={busy || !(Number(payAmount) > 0)}
+                disabled={busy || !((toApiAmountNumber(payAmount) ?? 0) > 0)}
                 onClick={() =>
                   void run("Payment recorded", "Payment failed", async () => {
+                    const amount = toApiAmountNumber(payAmount);
+                    if (amount == null || amount <= 0) {
+                      throw new Error("Enter a valid payment amount.");
+                    }
                     const next = await recordClientInvoicePayment(invoice.id, {
-                      amount: Number(payAmount),
+                      amount,
                       paidAt: payDate,
                       reference: payRef.trim() || undefined,
                     });
@@ -321,29 +399,170 @@ export function ClientInvoiceDetail({
             </section>
           ) : null}
 
+          {canEditDraft ? (
+            <section className="mt-6 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-sm font-medium text-navy">
+                  Due date
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(event) => setDueDate(event.target.value)}
+                    className={`mt-1 w-full ${fieldClass()}`}
+                  />
+                </label>
+                <label className="block text-sm font-medium text-navy">
+                  Notes
+                  <input
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    className={`mt-1 w-full ${fieldClass()}`}
+                  />
+                </label>
+              </div>
+            </section>
+          ) : null}
+
           <section className="mt-6">
-            <h4 className="text-sm font-semibold text-navy">Line items</h4>
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="text-sm font-semibold text-navy">Line items</h4>
+              {canEditDraft ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraftLines((prev) => [
+                      ...prev,
+                      {
+                        key: `new-${Date.now()}`,
+                        description: "",
+                        quantity: "1",
+                        unitAmount: "",
+                      },
+                    ])
+                  }
+                  className="text-sm font-semibold text-primary hover:underline"
+                >
+                  Add line
+                </button>
+              ) : null}
+            </div>
             <div className="mt-2 overflow-x-auto rounded-xl border border-border">
               <table className="min-w-full text-left text-sm">
                 <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
                   <tr>
                     <th className="px-3 py-2 font-semibold">Description</th>
                     <th className="px-3 py-2 font-semibold">Qty</th>
+                    <th className="px-3 py-2 font-semibold">Unit</th>
                     <th className="px-3 py-2 text-right font-semibold">
                       Amount
                     </th>
+                    {canEditDraft ? (
+                      <th className="px-3 py-2 text-right font-semibold">
+                        /
+                      </th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {detail.lines.map((line) => (
-                    <tr key={line.id} className="border-t border-border">
-                      <td className="px-3 py-2 text-navy">{line.description}</td>
-                      <td className="px-3 py-2 text-muted">{line.quantity}</td>
-                      <td className="px-3 py-2 text-right font-semibold text-navy">
-                        {money(invoice.currency, line.amount)}
-                      </td>
-                    </tr>
-                  ))}
+                  {canEditDraft
+                    ? draftLines.map((line) => {
+                        const qty = parseAmount(line.quantity) ?? 0;
+                        const unit = toApiAmountNumber(line.unitAmount) ?? 0;
+                        return (
+                          <tr key={line.key} className="border-t border-border">
+                            <td className="px-3 py-2">
+                              <input
+                                value={line.description}
+                                onChange={(event) =>
+                                  setDraftLines((prev) =>
+                                    prev.map((row) =>
+                                      row.key === line.key
+                                        ? {
+                                            ...row,
+                                            description: event.target.value,
+                                          }
+                                        : row,
+                                    ),
+                                  )
+                                }
+                                className={`w-full min-w-[180px] ${fieldClass()}`}
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <input
+                                value={line.quantity}
+                                onChange={(event) =>
+                                  setDraftLines((prev) =>
+                                    prev.map((row) =>
+                                      row.key === line.key
+                                        ? {
+                                            ...row,
+                                            quantity: formatAmountInput(
+                                              event.target.value,
+                                            ),
+                                          }
+                                        : row,
+                                    ),
+                                  )
+                                }
+                                className={`w-24 ${fieldClass()}`}
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <input
+                                value={line.unitAmount}
+                                onChange={(event) =>
+                                  setDraftLines((prev) =>
+                                    prev.map((row) =>
+                                      row.key === line.key
+                                        ? {
+                                            ...row,
+                                            unitAmount: formatAmountInput(
+                                              event.target.value,
+                                            ),
+                                          }
+                                        : row,
+                                    ),
+                                  )
+                                }
+                                className={`w-28 ${fieldClass()}`}
+                              />
+                            </td>
+                            <td className="px-3 py-2 text-right font-semibold text-navy">
+                              {money(invoice.currency, qty * unit)}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftLines((prev) =>
+                                    prev.filter((row) => row.key !== line.key),
+                                  )
+                                }
+                                className="text-xs font-semibold text-danger hover:underline"
+                              >
+                                Remove
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    : detail.lines.map((line) => (
+                        <tr key={line.id} className="border-t border-border">
+                          <td className="px-3 py-2 text-navy">
+                            {line.description}
+                          </td>
+                          <td className="px-3 py-2 text-muted">
+                            {line.quantity}
+                          </td>
+                          <td className="px-3 py-2 text-muted">
+                            {money(invoice.currency, line.unitAmount)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold text-navy">
+                            {money(invoice.currency, line.amount)}
+                          </td>
+                        </tr>
+                      ))}
                 </tbody>
               </table>
             </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   RowActionsMenu,
   type RowActionItem,
@@ -36,6 +37,12 @@ import {
   type ApiPayrollPeriod,
   type ApiPayrollRecord,
 } from "@/lib/api";
+import {
+  formatAmount,
+  formatAmountInput,
+  formatMoney,
+  toApiAmountNumber,
+} from "@/lib/money";
 import { toast } from "@/lib/toast";
 
 export function PayrollPeriodsPanel() {
@@ -165,9 +172,13 @@ export function PayrollPeriodsPanel() {
         {loading ? (
           <p className="px-5 py-10 text-sm text-muted">Loading…</p>
         ) : items.length === 0 ? (
-          <p className="px-5 py-10 text-sm text-muted">
-            No payroll periods yet. Create one to generate a draft run.
-          </p>
+          <EmptyState
+            variant="payroll"
+            title="No payroll periods yet"
+            description="Create a period to generate a draft payroll run from salary structures and attendance."
+            actionLabel="+ New period"
+            onAction={() => setCompose(true)}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[920px] w-full text-left text-sm whitespace-nowrap">
@@ -214,7 +225,7 @@ export function PayrollPeriodsPanel() {
                     </td>
                     <td className="px-5 py-3.5 font-semibold text-navy">
                       {row.generatedAt
-                        ? `${row.currency} ${row.totals.net.toLocaleString()}`
+                        ? formatMoney(row.totals.net, row.currency)
                         : "—"}
                     </td>
                     <td className="px-5 py-3.5">
@@ -664,7 +675,7 @@ function PeriodDetail({
                       <p className="text-xs text-muted">{row.employeeNumber}</p>
                     </td>
                     <td className="px-5 py-3.5 font-semibold text-navy">
-                      {row.currency} {row.netPay.toLocaleString()}
+                      {formatMoney(row.netPay, row.currency)}
                     </td>
                     <td className="px-5 py-3.5">
                       <button
@@ -700,9 +711,16 @@ function PeriodDetail({
             Variance vs {variance.previous.name}
           </p>
           <p className="mt-1 text-sm text-muted">
-            Previous net {period?.currency}{" "}
-            {(variance.totals.previousNet ?? 0).toLocaleString()} → current{" "}
-            {period?.currency} {variance.totals.currentNet.toLocaleString()}{" "}
+            Previous net{" "}
+            {formatMoney(
+              variance.totals.previousNet ?? 0,
+              period?.currency ?? "NGN",
+            )}{" "}
+            → current{" "}
+            {formatMoney(
+              variance.totals.currentNet,
+              period?.currency ?? "NGN",
+            )}{" "}
             (
             <span
               className={
@@ -710,7 +728,7 @@ function PeriodDetail({
               }
             >
               {variance.totals.deltaNet >= 0 ? "+" : ""}
-              {variance.totals.deltaNet.toLocaleString()}
+              {formatAmount(variance.totals.deltaNet)}
               {variance.totals.deltaPercent != null
                 ? ` · ${variance.totals.deltaPercent}%`
                 : ""}
@@ -887,7 +905,7 @@ function PeriodDetail({
                       {row.paymentStatus ?? "unpaid"}
                     </td>
                     <td className="px-5 py-3.5 font-semibold text-navy">
-                      {row.netPay.toLocaleString()}
+                      {formatAmount(row.netPay)}
                     </td>
                     <td className="px-5 py-3.5">
                       {row.warningCount > 0 ? (
@@ -1133,7 +1151,7 @@ function RecordDetailModal({
     () =>
       (record.lines ?? []).map((line) => ({
         ...line,
-        amountText: String(line.amount),
+        amountText: formatAmountInput(String(line.amount)),
       })),
   );
 
@@ -1141,7 +1159,7 @@ function RecordDetailModal({
     setLineDraft(
       (record.lines ?? []).map((line) => ({
         ...line,
-        amountText: String(line.amount),
+        amountText: formatAmountInput(String(line.amount)),
       })),
     );
     setEditing(false);
@@ -1162,7 +1180,7 @@ function RecordDetailModal({
           code: line.code,
           name: line.name,
           kind: line.kind,
-          amount: Number(line.amountText) || 0,
+          amount: toApiAmountNumber(line.amountText) || 0,
           source: line.source === "adjustment" ? "adjustment" : line.source,
         })),
       });
@@ -1235,7 +1253,7 @@ function RecordDetailModal({
         kind: "earning" as const,
         amount: 0,
         source: "adjustment",
-        amountText: "0",
+        amountText: "0.00",
       },
     ]);
     setEditing(true);
@@ -1246,8 +1264,8 @@ function RecordDetailModal({
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
         <h3 className="text-lg font-bold text-navy">{record.employeeName}</h3>
         <p className="mt-1 text-sm text-muted">
-          {record.employeeNumber} · {record.status} · Net {record.currency}{" "}
-          {record.netPay.toLocaleString()}
+          {record.employeeNumber} · {record.status} · Net{" "}
+          {formatMoney(record.netPay, record.currency)}
         </p>
         {record.adjustmentReason ? (
           <p className="mt-2 text-xs text-muted">
@@ -1353,24 +1371,44 @@ function RecordDetailModal({
               </div>
               {editing ? (
                 <input
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   value={line.amountText}
+                  placeholder="0.00"
                   onChange={(event) =>
                     setLineDraft((current) =>
                       current.map((item, i) =>
                         i === index
-                          ? { ...item, amountText: event.target.value }
+                          ? {
+                              ...item,
+                              amountText: formatAmountInput(event.target.value),
+                            }
                           : item,
                       ),
                     )
                   }
-                  className="h-9 w-28 rounded-lg border border-border px-2 text-right text-sm"
+                  onBlur={() => {
+                    const normalized = toApiAmountNumber(line.amountText);
+                    if (normalized == null) return;
+                    setLineDraft((current) =>
+                      current.map((item, i) =>
+                        i === index
+                          ? {
+                              ...item,
+                              amountText: formatAmountInput(
+                                normalized.toFixed(2),
+                              ),
+                            }
+                          : item,
+                      ),
+                    );
+                  }}
+                  className="h-9 w-32 rounded-lg border border-border px-2 text-right text-sm"
                 />
               ) : (
                 <p className="font-semibold text-navy">
-                  {line.amount.toLocaleString()}
+                  {formatAmount(line.amount)}
                 </p>
               )}
             </div>
@@ -1501,8 +1539,7 @@ function MiniStat({
     <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
       <p className="text-sm text-muted">{label}</p>
       <p className="mt-1 text-2xl font-bold tracking-tight text-navy">
-        {prefix ? `${prefix} ` : ""}
-        {value.toLocaleString()}
+        {prefix ? formatMoney(value, prefix) : value.toLocaleString()}
       </p>
       <p className={`mt-1 text-xs font-medium ${toneClass}`}>Period run</p>
     </article>

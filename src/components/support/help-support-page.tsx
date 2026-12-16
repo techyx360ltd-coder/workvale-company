@@ -5,6 +5,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { FieldInput, FieldSelect, FieldTextarea } from "@/components/clients/form-fields";
+import { EmptyState } from "@/components/ui/empty-state";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
@@ -455,22 +456,13 @@ export function HelpSupportPage() {
               Loading support requests…
             </div>
           ) : tickets.length === 0 ? (
-            <div className="px-6 py-14 text-center">
-              <h3 className="text-lg font-semibold text-navy">
-                No support requests yet
-              </h3>
-              <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-                Contact Workvale support when you need help with billing,
-                access, or workspace issues.
-              </p>
-              <button
-                type="button"
-                onClick={() => setTicketOpen(true)}
-                className="mt-5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-              >
-                Contact support
-              </button>
-            </div>
+            <EmptyState
+              variant="messages"
+              title="No support requests yet"
+              description="Contact Workvale support when you need help with billing, access, or workspace issues."
+              actionLabel="Contact support"
+              onAction={() => setTicketOpen(true)}
+            />
           ) : (
             <>
               <div className="overflow-x-auto">

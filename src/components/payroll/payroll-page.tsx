@@ -9,6 +9,7 @@ import {
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PayrollPeriodsPanel } from "@/components/payroll/payroll-periods-panel";
 import { SalaryStructuresPanel } from "@/components/payroll/salary-structures-panel";
 import {
@@ -21,6 +22,11 @@ import {
   type ApiPayComponentKind,
   type ApiPayrollPolicy,
 } from "@/lib/api";
+import {
+  formatAmount,
+  formatAmountInput,
+  toApiAmountNumber,
+} from "@/lib/money";
 import { toast } from "@/lib/toast";
 
 type PayrollTab = "periods" | "overview" | "structures" | "components";
@@ -49,7 +55,6 @@ export function PayrollPage() {
     review: 0,
     locked: 0,
   });
-  const [phase, setPhase] = useState({ current: 6, label: "", next: "" });
   const [compose, setCompose] = useState(false);
   const [editing, setEditing] = useState<ApiPayComponent | null>(null);
 
@@ -60,7 +65,6 @@ export function PayrollPage() {
     setStats(data.components.stats);
     setStructureStats(data.structures.stats);
     setPeriodStats(data.periods.stats);
-    setPhase(data.phase);
   }, []);
 
   useEffect(() => {
@@ -171,8 +175,8 @@ export function PayrollPage() {
               Payroll
             </h1>
             <p className="mt-1.5 text-sm text-muted sm:text-base">
-              Phase {phase.current}: {phase.label || "Company configuration"}.
-              Next: {phase.next || "Salary structures on employees"}.
+              Manage salary structures, pay components, and payroll periods for
+              your workforce.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -290,7 +294,11 @@ export function PayrollPage() {
             {loading ? (
               <p className="px-5 py-8 text-sm text-muted">Loading…</p>
             ) : components.length === 0 ? (
-              <p className="px-5 py-8 text-sm text-muted">No components yet.</p>
+              <EmptyState
+                variant="payroll"
+                title="No pay components yet"
+                description="Add allowances and deductions this company can attach to salary structures."
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-[860px] w-full text-left text-sm whitespace-nowrap">
@@ -327,7 +335,7 @@ export function PayrollPage() {
                           {row.calculation === "percentage_of_basic"
                             ? `${row.percentage ?? 0}%`
                             : row.defaultAmount != null
-                              ? row.defaultAmount.toLocaleString()
+                              ? formatAmount(row.defaultAmount)
                               : "On employee"}
                         </td>
                         <td className="px-5 py-3.5">
@@ -510,7 +518,9 @@ function ComponentModal({
     initial?.calculation ?? "employee_amount",
   );
   const [defaultAmount, setDefaultAmount] = useState(
-    initial?.defaultAmount != null ? String(initial.defaultAmount) : "",
+    initial?.defaultAmount != null
+      ? formatAmountInput(String(initial.defaultAmount))
+      : "",
   );
   const [percentage, setPercentage] = useState(
     initial?.percentage != null ? String(initial.percentage) : "",
@@ -534,9 +544,9 @@ function ComponentModal({
         calculation,
         defaultAmount:
           calculation === "fixed"
-            ? Number(defaultAmount) || 0
+            ? toApiAmountNumber(defaultAmount) || 0
             : defaultAmount
-              ? Number(defaultAmount)
+              ? toApiAmountNumber(defaultAmount)
               : null,
         percentage:
           calculation === "percentage_of_basic"
@@ -610,10 +620,20 @@ function ComponentModal({
           <label className="block text-sm font-medium text-navy">
             Default amount
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               className={fieldClass()}
               value={defaultAmount}
-              onChange={(event) => setDefaultAmount(event.target.value)}
+              placeholder="0.00"
+              onChange={(event) =>
+                setDefaultAmount(formatAmountInput(event.target.value))
+              }
+              onBlur={() => {
+                const normalized = toApiAmountNumber(defaultAmount);
+                if (normalized == null) return;
+                setDefaultAmount(formatAmountInput(normalized.toFixed(2)));
+              }}
             />
           </label>
         ) : null}

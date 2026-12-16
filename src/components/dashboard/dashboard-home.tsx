@@ -10,13 +10,13 @@ import {
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import {
   getDashboardSummary,
-  listClientInvoices,
   listClients,
   type ApiClient,
   type ApiDashboardSummary,
 } from "@/lib/api";
 import { organisationLabel } from "@/lib/company-session";
 import { greetingForNow } from "@/lib/greeting";
+import { formatMoney } from "@/lib/money";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
 
 type PillStatus =
@@ -72,9 +72,6 @@ export function DashboardHome() {
   );
   const [clients, setClients] = useState<ApiClient[]>([]);
   const [summary, setSummary] = useState<ApiDashboardSummary | null>(null);
-  const [outstandingBalance, setOutstandingBalance] = useState<number | null>(
-    null,
-  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,12 +85,10 @@ export function DashboardHome() {
       setLoading(true);
       setError(null);
     }
-    const [summaryResult, clientsResult, invoicesResult] =
-      await Promise.allSettled([
-        getDashboardSummary(),
-        listClients(),
-        listClientInvoices(),
-      ]);
+    const [summaryResult, clientsResult] = await Promise.allSettled([
+      getDashboardSummary(),
+      listClients(),
+    ]);
 
     if (summaryResult.status === "fulfilled") {
       setSummary(summaryResult.value);
@@ -111,19 +106,6 @@ export function DashboardHome() {
     } else if (!silent) {
       setClients([]);
     }
-    if (invoicesResult.status === "fulfilled") {
-      const openBalance = invoicesResult.value.items
-        .filter(
-          (row) =>
-            row.status === "issued" ||
-            row.status === "partially_paid" ||
-            row.status === "overdue",
-        )
-        .reduce((sum, row) => sum + row.balanceDue, 0);
-      setOutstandingBalance(openBalance);
-    } else if (!silent) {
-      setOutstandingBalance(null);
-    }
     if (!silent) setLoading(false);
   }, []);
 
@@ -135,6 +117,9 @@ export function DashboardHome() {
     event: "dashboard.invalidated",
   });
 
+  const finance = summary?.finance ?? null;
+  const financeCurrency = finance?.currency || "NGN";
+
   const kpis = useMemo(() => {
     const workforce = summary?.workforce ?? null;
     const recruitment = summary?.recruitment ?? null;
@@ -142,6 +127,11 @@ export function DashboardHome() {
     const dash = loading ? "…" : "—";
     const show = (value: number | null | undefined) =>
       loading ? dash : fmt(value);
+    const showMoney = (value: number | null | undefined) => {
+      if (loading) return dash;
+      if (value == null) return "—";
+      return formatMoney(value, financeCurrency);
+    };
 
     return [
       {
@@ -183,31 +173,31 @@ export function DashboardHome() {
         tone: "muted" as const,
       },
       {
-        label: "Pending Payroll",
-        value: "—",
-        hint: "Available when Payroll goes live",
-        tone: "muted" as const,
+        label: "Unpaid Payroll",
+        value: showMoney(finance?.payrollUnpaid),
+        hint:
+          finance?.payrollUnpaidRecords != null
+            ? `${finance.payrollUnpaidRecords} record${finance.payrollUnpaidRecords === 1 ? "" : "s"} due`
+            : "Approved / locked periods still unpaid",
+        tone:
+          (finance?.payrollUnpaid ?? 0) > 0
+            ? ("warning" as const)
+            : ("muted" as const),
       },
       {
         label: "Outstanding Invoices",
-        value: loading
-          ? dash
-          : outstandingBalance == null
-            ? "—"
-            : outstandingBalance.toLocaleString(undefined, {
-                maximumFractionDigits: 0,
-              }),
+        value: showMoney(finance?.outstandingReceivables),
         hint:
-          outstandingBalance == null
-            ? "Client billing balance"
+          finance?.openInvoiceCount != null
+            ? `${finance.openInvoiceCount} open invoice${finance.openInvoiceCount === 1 ? "" : "s"}`
             : "Open issued / overdue balance",
         tone:
-          (outstandingBalance ?? 0) > 0
+          (finance?.outstandingReceivables ?? 0) > 0
             ? ("warning" as const)
             : ("muted" as const),
       },
     ];
-  }, [summary, loading, outstandingBalance]);
+  }, [summary, loading, finance, financeCurrency]);
 
   const employmentMix = useMemo(
     () => [
@@ -487,35 +477,133 @@ export function DashboardHome() {
         </section>
       </div>
 
-      {/* E. Financial snapshot (modules not built yet) */}
+      {/* E. Financial snapshot */}
       <section className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-6">
-        <div className="max-w-3xl">
-          <h2 className="text-base font-semibold text-navy">Financial Snapshot</h2>
-          <p className="mt-1 text-sm text-muted">
-            Track your business revenue, payroll expenses and outstanding client
-            payments.
-          </p>
-        </div>
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-surface px-5 py-8 text-center">
-          <p className="text-sm font-semibold text-navy">
-            Financial data is not available yet
-          </p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-muted">
-            Revenue, payroll expenses and receivables will appear here once
-            Payroll and Client Invoicing are live for your workspace.
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-4 text-sm font-semibold">
-            <Link href="/payroll" className="text-primary hover:underline">
-              Payroll
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="max-w-3xl">
+            <h2 className="text-base font-semibold text-navy">
+              Financial Snapshot
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Receivables, payables, and payroll due from your live finance
+              modules.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 text-sm font-semibold">
+            <Link
+              href="/payments-receivables"
+              className="text-primary hover:underline"
+            >
+              Payments & Receivables
             </Link>
-            <Link href="/client-invoicing" className="text-primary hover:underline">
-              Client Invoicing
+            <Link
+              href="/client-invoicing"
+              className="text-primary hover:underline"
+            >
+              Invoicing
             </Link>
             <Link href="/expenses" className="text-primary hover:underline">
               Expenses
             </Link>
           </div>
         </div>
+
+        {loading ? (
+          <p className="mt-5 text-sm text-muted">Loading finance…</p>
+        ) : finance == null ? (
+          <div className="mt-5 rounded-xl border border-dashed border-border bg-surface px-5 py-8 text-center">
+            <p className="text-sm font-semibold text-navy">
+              Finance modules are not available for your role
+            </p>
+            <p className="mx-auto mt-1 max-w-md text-sm text-muted">
+              Ask an organisation owner to grant billing, expenses, or payroll
+              access if you need these numbers.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <FinanceCard
+              label="Outstanding receivables"
+              value={moneyOrDash(
+                finance.outstandingReceivables,
+                financeCurrency,
+              )}
+              hint={
+                finance.openInvoiceCount != null
+                  ? `${finance.openInvoiceCount} open invoice${finance.openInvoiceCount === 1 ? "" : "s"}`
+                  : "Issued / overdue balances"
+              }
+              href="/payments-receivables"
+              tone={
+                (finance.outstandingReceivables ?? 0) > 0 ? "warning" : "muted"
+              }
+            />
+            <FinanceCard
+              label="Overdue"
+              value={moneyOrDash(finance.overdueReceivables, financeCurrency)}
+              hint={
+                finance.overdueInvoiceCount != null
+                  ? `${finance.overdueInvoiceCount} past due`
+                  : "Past due client invoices"
+              }
+              href="/payments-receivables"
+              tone={
+                (finance.overdueReceivables ?? 0) > 0 ? "danger" : "muted"
+              }
+            />
+            <FinanceCard
+              label="Collected this month"
+              value={moneyOrDash(finance.collectedThisMonth, financeCurrency)}
+              hint="Payments recorded this month"
+              href="/payments-receivables"
+              tone="success"
+            />
+            <FinanceCard
+              label="Expenses awaiting payment"
+              value={moneyOrDash(
+                finance.expensesAwaitingPayment,
+                financeCurrency,
+              )}
+              hint={
+                finance.expensesAwaitingPaymentCount != null
+                  ? `${finance.expensesAwaitingPaymentCount} approved claim${finance.expensesAwaitingPaymentCount === 1 ? "" : "s"}`
+                  : "Approved reimbursements & company spend"
+              }
+              href="/payments-receivables"
+              tone={
+                (finance.expensesAwaitingPayment ?? 0) > 0
+                  ? "warning"
+                  : "muted"
+              }
+            />
+            <FinanceCard
+              label="Expenses pending approval"
+              value={
+                finance.expensesPendingApproval == null
+                  ? "—"
+                  : fmt(finance.expensesPendingApproval)
+              }
+              hint="Claims in the approval chain"
+              href="/expenses"
+              tone={
+                (finance.expensesPendingApproval ?? 0) > 0
+                  ? "warning"
+                  : "muted"
+              }
+            />
+            <FinanceCard
+              label="Unpaid payroll"
+              value={moneyOrDash(finance.payrollUnpaid, financeCurrency)}
+              hint={
+                finance.payrollUnpaidRecords != null
+                  ? `${finance.payrollUnpaidRecords} record${finance.payrollUnpaidRecords === 1 ? "" : "s"}`
+                  : "Approved / locked periods"
+              }
+              href="/payroll"
+              tone={(finance.payrollUnpaid ?? 0) > 0 ? "warning" : "muted"}
+            />
+          </div>
+        )}
       </section>
 
       <div className="grid gap-6 xl:grid-cols-2 xl:items-stretch">
@@ -606,5 +694,44 @@ export function DashboardHome() {
         </section>
       </div>
     </div>
+  );
+}
+
+function moneyOrDash(value: number | null | undefined, currency: string) {
+  if (value == null) return "—";
+  return formatMoney(value, currency);
+}
+
+function FinanceCard({
+  label,
+  value,
+  hint,
+  href,
+  tone,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  href: string;
+  tone: "success" | "warning" | "danger" | "muted";
+}) {
+  const hintClass =
+    tone === "success"
+      ? "text-primary"
+      : tone === "warning"
+        ? "text-warning"
+        : tone === "danger"
+          ? "text-danger"
+          : "text-muted";
+
+  return (
+    <Link
+      href={href}
+      className="rounded-xl border border-border bg-surface px-4 py-3 transition hover:border-primary/30 hover:bg-white"
+    >
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1 text-xl font-bold text-navy">{value}</p>
+      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
+    </Link>
   );
 }
