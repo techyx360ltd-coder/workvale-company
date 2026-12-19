@@ -29,7 +29,6 @@ import {
   type AddLocationFormState,
 } from "@/lib/add-location-options";
 import { createLocation, listClients, type ApiClient } from "@/lib/api";
-import { demoClients } from "@/lib/demo-clients";
 import { toast } from "@/lib/toast";
 
 function updateField<K extends keyof AddLocationFormState>(
@@ -63,34 +62,23 @@ export function AddLocationWizard() {
   const [form, setForm] = useState<AddLocationFormState>(initialAddLocationForm);
   const [submitting, setSubmitting] = useState(false);
   const [clients, setClients] = useState<ApiClient[]>([]);
-  const [clientsFromApi, setClientsFromApi] = useState(false);
 
   const isNigeria = form.country === "Nigeria";
   const cityOptions = isNigeria ? citiesForNigeriaState(form.state) : [];
 
-  const clientOptions = useMemo(() => {
-    if (clientsFromApi && clients.length > 0) {
-      return clients.map((client) => ({
+  const clientOptions = useMemo(
+    () =>
+      clients.map((client) => ({
         value: client.id,
         label: client.name,
-      }));
-    }
-    return demoClients.map((client) => ({
-      value: client.id,
-      label: client.name,
-    }));
-  }, [clients, clientsFromApi]);
+      })),
+    [clients],
+  );
 
   useEffect(() => {
     void listClients()
-      .then((rows) => {
-        setClients(rows);
-        setClientsFromApi(true);
-      })
-      .catch(() => {
-        setClients([]);
-        setClientsFromApi(false);
-      });
+      .then((rows) => setClients(rows))
+      .catch(() => setClients([]));
   }, []);
 
   function validateStep(current: number): string | null {
@@ -294,10 +282,10 @@ export function AddLocationWizard() {
                         placeholder="Select client company"
                         options={clientOptions}
                       />
-                      {!clientsFromApi ? (
+                      {clientOptions.length === 0 ? (
                         <p className="mt-1.5 text-xs text-muted">
-                          Showing demo clients. Create/select a live client to
-                          save a client-scoped location via the API.
+                          No client companies yet. Add a client first to create
+                          a client-scoped location.
                         </p>
                       ) : null}
                     </div>

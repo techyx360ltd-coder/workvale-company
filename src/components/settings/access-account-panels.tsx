@@ -17,14 +17,12 @@ import {
 import { useCompanySettings } from "@/components/settings/company-settings-context";
 import {
   createDefaultNotificationMatrix,
-  defaultRoles,
-  defaultSecuritySettings,
-  defaultSubscriptionBilling,
   notificationCategories,
   notificationChannels,
   passwordRequirementOptions,
   sessionTimeoutOptions,
   type NotificationMatrix,
+  type SecuritySettingsData,
 } from "@/lib/company-settings";
 import { toast } from "@/lib/toast";
 
@@ -36,7 +34,7 @@ function formatUsage(used: number, allowance: number) {
 export function RolesPermissionsPanel() {
   const router = useRouter();
   const { settings } = useCompanySettings();
-  const roles = settings?.roles?.length ? settings.roles : defaultRoles;
+  const roles = settings?.roles ?? [];
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -98,16 +96,14 @@ export function RolesPermissionsPanel() {
 }
 
 export function SecuritySettingsPanel() {
+  const router = useRouter();
   const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultSecuritySettings);
-  const [saved, setSaved] = useState(defaultSecuritySettings);
-
-  useEffect(() => {
-    if (!settings) return;
-    const next = settings.security as typeof defaultSecuritySettings;
-    setForm(next);
-    setSaved(next);
-  }, [settings]);
+  const [form, setForm] = useState(
+    () => settings!.security as SecuritySettingsData,
+  );
+  const [saved, setSaved] = useState(
+    () => settings!.security as SecuritySettingsData,
+  );
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -118,16 +114,16 @@ export function SecuritySettingsPanel() {
       <SettingsPanelBody>
         <div className="space-y-3">
           <ToggleRow
-            label="Two-Factor Authentication"
-            description="Require a second factor for company staff logins."
+            label="Require two-step verification for all staff"
+            description="Off by default: staff can still turn it on for themselves. When on, staff without it are prompted to set it up and cannot turn it off; nobody is locked out."
             checked={form.twoFactorEnabled}
             onChange={(v) =>
               setForm((prev) => ({ ...prev, twoFactorEnabled: v }))
             }
           />
           <ToggleRow
-            label="Account Access Restrictions"
-            description="Restrict sign-in from unfamiliar devices until verified."
+            label="Verify new devices"
+            description="When on, signing in from a browser or device a staff member hasn't used before requires a 6-digit code sent to their email (or their two-step code, if they use it)."
             checked={form.restrictUnknownDevices}
             onChange={(v) =>
               setForm((prev) => ({ ...prev, restrictUnknownDevices: v }))
@@ -136,7 +132,7 @@ export function SecuritySettingsPanel() {
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <FieldSelect
-            label="Password Requirements"
+            label="Password Requirements (new passwords)"
             value={form.passwordRequirements}
             onChange={(v) =>
               setForm((prev) => ({ ...prev, passwordRequirements: v }))
@@ -144,7 +140,7 @@ export function SecuritySettingsPanel() {
             options={passwordRequirementOptions}
           />
           <FieldSelect
-            label="Session Timeout"
+            label="Sign Out After Inactivity"
             value={form.sessionTimeout}
             onChange={(v) =>
               setForm((prev) => ({ ...prev, sessionTimeout: v }))
@@ -153,8 +149,7 @@ export function SecuritySettingsPanel() {
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <StatDisplay label="Login Activity" value={form.loginActivitySummary} />
-          <StatDisplay label="Active Sessions" value={form.activeSessionsCount} />
+          <StatDisplay label="Your Login Activity" value={form.loginActivitySummary} />
         </div>
       </SettingsPanelBody>
       <div className="flex flex-wrap gap-2 border-t border-border px-6 py-4 sm:px-8">
@@ -183,23 +178,11 @@ export function SecuritySettingsPanel() {
         <button
           type="button"
           onClick={() =>
-            toast.info("Login History", "Login history view will open next.")
+            router.push("/company-settings?section=account-security")
           }
           className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
         >
-          View Login History
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            toast.success(
-              "Sessions signed out",
-              "All other active sessions have been ended.",
-            )
-          }
-          className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-        >
-          Sign Out All Other Sessions
+          My Sessions & Login History
         </button>
         <button
           type="button"
@@ -216,7 +199,7 @@ export function SecuritySettingsPanel() {
 export function SubscriptionBillingPanel() {
   const { settings } = useCompanySettings();
   const { session } = useCompanySession();
-  const data = settings?.subscription ?? defaultSubscriptionBilling;
+  const data = settings!.subscription;
   const limits = session?.entitlement?.limits;
   const usage = session?.entitlement?.usage;
   const seatsAllowance =

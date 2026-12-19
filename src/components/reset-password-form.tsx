@@ -4,13 +4,21 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { ArrowUpRightIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
-import { resetPasswordRequest, verifyResetTokenRequest } from "@/lib/api";
+import {
+  meetsPasswordPolicy,
+  PasswordPolicyChecklist,
+} from "@/components/password-policy-checklist";
+import {
+  resetPasswordRequest,
+  verifyResetTokenRequest,
+  type PasswordPolicy,
+} from "@/lib/api";
 import { toast } from "@/lib/toast";
 
 type TokenState =
   | { status: "checking" }
   | { status: "invalid"; message: string }
-  | { status: "ready"; email: string };
+  | { status: "ready"; email: string; passwordPolicy: PasswordPolicy | null };
 
 const inputClass =
   "h-11 w-full rounded-xl border border-transparent bg-input px-4 pr-11 text-[15px] text-navy outline-none transition placeholder:text-slate/50 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20";
@@ -43,7 +51,13 @@ export function ResetPasswordForm() {
     let cancelled = false;
     verifyResetTokenRequest(token)
       .then((result) => {
-        if (!cancelled) setTokenState({ status: "ready", email: result.email });
+        if (!cancelled) {
+          setTokenState({
+            status: "ready",
+            email: result.email,
+            passwordPolicy: result.passwordPolicy ?? null,
+          });
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -197,11 +211,16 @@ export function ResetPasswordForm() {
         </label>
       </div>
 
-      <p className="mt-3 text-sm text-slate">Use 8 to 72 characters.</p>
+      <PasswordPolicyChecklist
+        password={password}
+        policy={tokenState.passwordPolicy}
+      />
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={
+          loading || !meetsPasswordPolicy(password, tokenState.passwordPolicy)
+        }
         className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
       >
         {loading ? "Saving…" : "Reset password"}

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
+import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
@@ -51,6 +52,8 @@ function ContractPill({ status }: { status: ContractStatus }) {
 
 export function ClientsPage() {
   const router = useRouter();
+  const { can } = useCompanySession();
+  const canCreate = can("clients.create");
   const { openSidebar } = useDashboardShell();
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -279,13 +282,15 @@ export function ClientsPage() {
             >
               Export
             </button>
-            <button
-              type="button"
-              onClick={() => router.push("/clients/new")}
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-            >
-              + Add Client Company
-            </button>
+            {canCreate ? (
+              <button
+                type="button"
+                onClick={() => router.push("/clients/new")}
+                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+              >
+                + Add Client Company
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -427,10 +432,18 @@ export function ClientsPage() {
                   ? "Add your first client company to start managing contracts and deployments."
                   : "Try adjusting your search or clearing some filters."
               }
-              actionLabel={clients.length === 0 ? "Add Client Company" : "Clear filters"}
+              actionLabel={
+                clients.length === 0
+                  ? canCreate
+                    ? "Add Client Company"
+                    : undefined
+                  : "Clear filters"
+              }
               onAction={
                 clients.length === 0
-                  ? () => router.push("/clients/new")
+                  ? canCreate
+                    ? () => router.push("/clients/new")
+                    : undefined
                   : clearFilters
               }
             />

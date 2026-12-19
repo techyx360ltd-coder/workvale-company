@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { io } from "socket.io-client";
-import { getCompanyToken, REALTIME_BASE } from "@/lib/api";
+import { createRealtimeSocket } from "@/lib/realtime";
 
 type LiveRefreshOptions = {
   /** Socket.IO event that means "your data is stale, re-fetch". */
@@ -56,13 +55,7 @@ export function useLiveRefresh(
       if (Date.now() - lastRun >= focusGapMs) run();
     };
 
-    const token = getCompanyToken();
-    const socket = token
-      ? io(`${REALTIME_BASE}/realtime`, {
-          auth: { token },
-          transports: ["websocket", "polling"],
-        })
-      : null;
+    const socket = createRealtimeSocket();
 
     let connectedOnce = false;
     socket?.on(event, runDebounced);

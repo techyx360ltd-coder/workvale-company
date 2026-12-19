@@ -66,13 +66,14 @@ export function Sidebar({ onNavigate }: SidebarProps) {
   const { session } = useCompanySession();
   const pathname = usePathname();
   const entitlement = session?.entitlement ?? null;
+  const permissions = session?.user.permissions ?? null;
   const navSections = useMemo(
-    () => filterNavSections(entitlement),
-    [entitlement],
+    () => filterNavSections({ entitlement, permissions }),
+    [entitlement, permissions],
   );
   const footerLinks = useMemo(
-    () => filterFooterLinks(entitlement),
-    [entitlement],
+    () => filterFooterLinks({ entitlement, permissions }),
+    [entitlement, permissions],
   );
   const [openSectionId, setOpenSectionId] = useState(() =>
     findSectionIdForPath(pathname),
@@ -100,12 +101,25 @@ export function Sidebar({ onNavigate }: SidebarProps) {
           />
         </Link>
         <div className="rounded-xl border border-border bg-surface px-3 py-2.5">
-          <p className="truncate text-xs font-semibold text-navy">
-            {organisationLabel(session?.organisation ?? null)}
-          </p>
-          <p className="truncate text-[11px] text-muted">
-            {workspaceLabel(session?.organisation ?? null)}
-          </p>
+          {session?.organisation?.logoUrl ? (
+            <div className="flex items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={session.organisation.logoUrl}
+                alt={organisationLabel(session.organisation)}
+                className="max-h-9 max-w-full object-contain"
+              />
+            </div>
+          ) : (
+            <>
+              <p className="truncate text-xs font-semibold text-navy">
+                {organisationLabel(session?.organisation ?? null)}
+              </p>
+              <p className="truncate text-[11px] text-muted">
+                {workspaceLabel(session?.organisation ?? null)}
+              </p>
+            </>
+          )}
         </div>
         <div className="mt-4 h-px w-full bg-border" />
       </div>

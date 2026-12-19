@@ -24,6 +24,7 @@ import type { CompanySession } from "@/lib/company-session";
 import {
   canAccessNavHref,
   hasAnyModule,
+  hasAnyPermission,
   hasModule,
 } from "@/lib/module-access";
 
@@ -33,6 +34,7 @@ type CompanySessionContextValue = {
   applyOrganisationBranding: (
     primaryColour: string,
     secondaryColour: string,
+    logoUrl?: string | null,
   ) => void;
   applyUserProfile: (user: AuthMeResponse) => void;
   applyEntitlement: (entitlement: ApiOrganisationEntitlement) => void;
@@ -40,6 +42,8 @@ type CompanySessionContextValue = {
   hasModule: (moduleId: string) => boolean;
   hasAnyModule: (moduleIds: string[]) => boolean;
   canAccessHref: (href: string) => boolean;
+  /** True when the user holds any of the given permissions. */
+  can: (...permissions: string[]) => boolean;
 };
 
 const CompanySessionContext = createContext<CompanySessionContextValue>({
@@ -49,9 +53,10 @@ const CompanySessionContext = createContext<CompanySessionContextValue>({
   applyUserProfile: () => undefined,
   applyEntitlement: () => undefined,
   refreshEntitlements: async () => null,
-  hasModule: () => true,
-  hasAnyModule: () => true,
-  canAccessHref: () => true,
+  hasModule: () => false,
+  hasAnyModule: () => false,
+  canAccessHref: () => false,
+  can: () => false,
 });
 
 export function useCompanySession() {
@@ -96,7 +101,11 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyOrganisationBranding = useCallback(
-    (primaryColour: string, secondaryColour: string) => {
+    (
+      primaryColour: string,
+      secondaryColour: string,
+      logoUrl?: string | null,
+    ) => {
       applyBrandTheme(primaryColour, secondaryColour);
       setSession((current) => {
         if (!current?.organisation) return current;
@@ -106,6 +115,7 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
             ...current.organisation,
             primaryColour,
             secondaryColour,
+            ...(logoUrl !== undefined ? { logoUrl } : {}),
           },
         };
       });
@@ -141,6 +151,7 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
   }, [applyEntitlement]);
 
   const entitlement = session?.entitlement ?? null;
+  const permissions = session?.user.permissions ?? null;
 
   return (
     <CompanySessionContext.Provider
@@ -155,7 +166,9 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
         hasAnyModule: (moduleIds: string[]) =>
           hasAnyModule(entitlement, moduleIds),
         canAccessHref: (href: string) =>
-          canAccessNavHref(href, entitlement),
+          canAccessNavHref(href, { entitlement, permissions }),
+        can: (...required: string[]) =>
+          hasAnyPermission(permissions, required),
       }}
     >
       {children}

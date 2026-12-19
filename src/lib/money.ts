@@ -48,6 +48,44 @@ export function formatMoney(
 }
 
 /**
+ * Compact currency display for stat cards, e.g. `₦483.5K`, `₦500.2M`, `₦1.2B`.
+ * Amounts under 1,000 use the standard `formatMoney` display (`₦0.00`).
+ */
+export function formatCompactMoney(
+  value: string | number | null | undefined,
+  currency = "NGN",
+  options?: { fallback?: string },
+): string {
+  const amount = parseAmount(value);
+  const code = (currency || "NGN").trim() || "NGN";
+  if (amount == null) {
+    return options?.fallback ?? (code === "NGN" ? "₦0.00" : `${code} 0.00`);
+  }
+  if (Math.abs(amount) < 1000) {
+    return formatMoney(amount, code, options);
+  }
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+      notation: "compact",
+      compactDisplay: "short",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    const abs = Math.abs(amount);
+    const sign = amount < 0 ? "-" : "";
+    const prefix = code === "NGN" ? "₦" : `${code} `;
+    if (abs >= 1e12) return `${sign}${prefix}${(abs / 1e12).toFixed(2)}T`;
+    if (abs >= 1e9) return `${sign}${prefix}${(abs / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${sign}${prefix}${(abs / 1e6).toFixed(2)}M`;
+    return `${sign}${prefix}${(abs / 1e3).toFixed(2)}K`;
+  }
+}
+
+/**
  * Live input formatter: keeps commas while typing and caps decimals at 2.
  * Allows a trailing `.` so users can enter kobo.
  */

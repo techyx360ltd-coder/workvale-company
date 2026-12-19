@@ -16,6 +16,7 @@ import {
   createPayrollPeriod,
   deletePayrollPeriod,
   generatePayrollPayslips,
+  emailPayrollPeriodPayslips,
   generatePayrollPeriod,
   getPayrollPayslip,
   getPayrollPeriod,
@@ -510,6 +511,26 @@ function PeriodDetail({
     }
   }
 
+  async function onEmailPayslips() {
+    setActing(true);
+    try {
+      const result = await emailPayrollPeriodPayslips(periodId);
+      const parts = [
+        `${result.queued} queued`,
+        result.alreadySent ? `${result.alreadySent} already sent` : null,
+        result.noEmail ? `${result.noEmail} without an email address` : null,
+      ].filter(Boolean);
+      toast.success("Payslip emails queued", parts.join(" · "));
+    } catch (error) {
+      toast.error(
+        "Could not queue payslip emails",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setActing(false);
+    }
+  }
+
   async function openPayslip(id: string) {
     try {
       const detail = await getPayrollPayslip(id);
@@ -615,6 +636,16 @@ function PeriodDetail({
               className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
             >
               Generate missing payslips
+            </button>
+          ) : null}
+          {period?.status === "locked" && payslips.length > 0 ? (
+            <button
+              type="button"
+              disabled={acting}
+              onClick={() => void onEmailPayslips()}
+              className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
+            >
+              Email payslips
             </button>
           ) : null}
         </div>

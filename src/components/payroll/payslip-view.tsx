@@ -1,7 +1,12 @@
 "use client";
 
-import type { ApiPayrollPayslip } from "@/lib/api";
+import { useState } from "react";
+import {
+  downloadPayrollPayslipPdf,
+  type ApiPayrollPayslip,
+} from "@/lib/api";
 import { formatAmount, formatMoney } from "@/lib/money";
+import { toast } from "@/lib/toast";
 import { printDocument, usePrintDocument } from "@/lib/use-print-document";
 
 export function PayslipView({
@@ -12,7 +17,26 @@ export function PayslipView({
   onClose: () => void;
 }) {
   usePrintDocument();
+  const [downloading, setDownloading] = useState(false);
   const snap = payslip.snapshot;
+
+  async function onDownloadPdf() {
+    setDownloading(true);
+    try {
+      await downloadPayrollPayslipPdf(
+        payslip.id,
+        `Payslip-${payslip.number}.pdf`,
+      );
+    } catch (error) {
+      toast.error(
+        "Download failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   if (!snap) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/40 p-4">
@@ -42,6 +66,14 @@ export function PayslipView({
             <p className="text-sm text-muted">{payslip.number}</p>
           </div>
           <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={() => void onDownloadPdf()}
+              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
+            >
+              {downloading ? "Preparing…" : "Download PDF"}
+            </button>
             <button
               type="button"
               onClick={() => printDocument()}

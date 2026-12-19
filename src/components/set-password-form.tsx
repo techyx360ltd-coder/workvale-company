@@ -2,9 +2,17 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ArrowUpRightIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
-import { acceptInviteRequest, storeCompanySession } from "@/lib/api";
+import {
+  meetsPasswordPolicy,
+  PasswordPolicyChecklist,
+} from "@/components/password-policy-checklist";
+import {
+  acceptInviteRequest,
+  verifyInviteRequest,
+  type PasswordPolicy,
+} from "@/lib/api";
 import { toast } from "@/lib/toast";
 
 export function SetPasswordForm() {
@@ -16,6 +24,24 @@ export function SetPasswordForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [passwordPolicy, setPasswordPolicy] = useState<PasswordPolicy | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    verifyInviteRequest(token)
+      .then((result) => {
+        if (!cancelled) setPasswordPolicy(result.passwordPolicy ?? null);
+      })
+      .catch(() => {
+        // The accept call reports an invalid invite; rules fall back to the basic hint.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,12 +62,11 @@ export function SetPasswordForm() {
     setLoading(true);
 
     try {
-      const result = await acceptInviteRequest({
+      await acceptInviteRequest({
         token,
         password,
       });
 
-      storeCompanySession(result);
       toast.success(
         "Password set successfully",
         "Your account is ready. Sign in to continue.",
@@ -160,11 +185,11 @@ export function SetPasswordForm() {
         </label>
       </div>
 
-      <p className="mt-3 text-sm text-slate">Use at least 8 characters.</p>
+      <PasswordPolicyChecklist password={password} policy={passwordPolicy} />
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || !meetsPasswordPolicy(password, passwordPolicy)}
         className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
       >
         {loading ? "Saving…" : "Set password"}

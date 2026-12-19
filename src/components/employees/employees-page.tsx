@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
+import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
@@ -72,6 +73,8 @@ export function EmployeesPage() {
 
 function EmployeesPageInner() {
   const router = useRouter();
+  const { can } = useCompanySession();
+  const canCreate = can("employees.create");
   const searchParams = useSearchParams();
   const employeeParam = searchParams.get("employee");
   const { openSidebar } = useDashboardShell();
@@ -360,20 +363,24 @@ function EmployeesPageInner() {
             >
               Export
             </button>
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              Import Employees
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push("/employees/new")}
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-            >
-              + Add Employee
-            </button>
+            {canCreate ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+                >
+                  Import Employees
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/employees/new")}
+                  className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+                >
+                  + Add Employee
+                </button>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -535,11 +542,17 @@ function EmployeesPageInner() {
                   : "Try adjusting your search or clearing some filters."
               }
               actionLabel={
-                employees.length === 0 ? "Add Employee" : "Clear filters"
+                employees.length === 0
+                  ? canCreate
+                    ? "Add Employee"
+                    : undefined
+                  : "Clear filters"
               }
               onAction={
                 employees.length === 0
-                  ? () => router.push("/employees/new")
+                  ? canCreate
+                    ? () => router.push("/employees/new")
+                    : undefined
                   : clearFilters
               }
             />

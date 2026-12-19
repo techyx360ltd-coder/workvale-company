@@ -8,8 +8,21 @@ import {
   type ReactNode,
 } from "react";
 import { AuthGate } from "@/components/dashboard/auth-gate";
-import { CompanySessionProvider } from "@/components/dashboard/company-session-provider";
+import {
+  CompanySessionProvider,
+  useCompanySession,
+} from "@/components/dashboard/company-session-provider";
+import { MfaSetupBanner } from "@/components/dashboard/mfa-setup-banner";
+import { RealtimeProvider } from "@/components/dashboard/realtime-provider";
+import { RouteAccessGuard } from "@/components/dashboard/route-access-guard";
 import { Sidebar } from "@/components/dashboard/sidebar";
+import { useIdleSignOut } from "@/lib/use-idle-sign-out";
+
+function IdleSignOut() {
+  const { session } = useCompanySession();
+  useIdleSignOut(session?.user.sessionIdleTimeoutSeconds);
+  return null;
+}
 
 type DashboardShellContextValue = {
   openSidebar: () => void;
@@ -27,8 +40,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <AuthGate>
-      <CompanySessionProvider>
+    <CompanySessionProvider>
+      <AuthGate>
+      <RealtimeProvider>
       <DashboardShellContext.Provider
         value={{ openSidebar: () => setMobileOpen(true) }}
       >
@@ -57,10 +71,17 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
 
-          <div className="min-w-0 flex-1">{children}</div>
+          <div className="min-w-0 flex-1">
+            <IdleSignOut />
+            <MfaSetupBanner />
+            <Suspense fallback={children}>
+              <RouteAccessGuard>{children}</RouteAccessGuard>
+            </Suspense>
+          </div>
         </div>
       </DashboardShellContext.Provider>
-      </CompanySessionProvider>
-    </AuthGate>
+      </RealtimeProvider>
+      </AuthGate>
+    </CompanySessionProvider>
   );
 }

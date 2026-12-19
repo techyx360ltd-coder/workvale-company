@@ -108,13 +108,14 @@ export function GlobalSearch() {
   const [activeIndex, setActiveIndex] = useState(0);
 
   const entitlement = session?.entitlement ?? null;
+  const permissions = session?.user.permissions ?? null;
   const pageShortcuts = useMemo(
     () =>
       buildPageShortcuts(
-        filterNavSections(entitlement),
-        filterFooterLinks(entitlement),
+        filterNavSections({ entitlement, permissions }),
+        filterFooterLinks({ entitlement, permissions }),
       ),
-    [entitlement],
+    [entitlement, permissions],
   );
   const pages = useMemo(
     () => matchPages(query, pageShortcuts),

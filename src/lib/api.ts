@@ -5,8 +5,15 @@ export const REALTIME_BASE =
   process.env.NEXT_PUBLIC_REALTIME_URL ??
   API_BASE.replace(/\/api\/v1\/?$/, "");
 
-export const COMPANY_TOKEN_KEY = "workvale_company_token";
-export const COMPANY_REFRESH_KEY = "workvale_company_refresh";
+/** Pre-cookie storage keys; only cleared now so old tokens do not linger. */
+const LEGACY_TOKEN_KEYS = ["workvale_company_token", "workvale_company_refresh"];
+
+/**
+ * Identifies this app to the API. Sessions live in httpOnly cookies scoped to
+ * this app, and the API only reads them when this header is present.
+ */
+export const CLIENT_APP = "company";
+export const CLIENT_APP_HEADER = "X-WorkVale-App";
 
 export type AuthUser = {
   id: string;
@@ -18,8 +25,8 @@ export type AuthUser = {
 };
 
 export type LoginSuccess = {
-  accessToken: string;
-  refreshToken?: string;
+  mfaRequired: false;
+  deviceVerificationRequired?: false;
   user?: AuthUser;
 };
 
@@ -28,7 +35,28 @@ export type LoginMfaRequired = {
   mfaToken: string;
 };
 
-export type LoginResponse = LoginSuccess | LoginMfaRequired;
+/** The company restricts unknown devices; a code was emailed to the user. */
+export type LoginDeviceVerificationRequired = {
+  mfaRequired: false;
+  deviceVerificationRequired: true;
+  deviceToken: string;
+  emailHint: string;
+  /** Only returned by local/dev APIs, where email may not be delivered. */
+  devCode?: string;
+};
+
+export type LoginResponse =
+  | LoginSuccess
+  | LoginMfaRequired
+  | LoginDeviceVerificationRequired;
+
+export type PasswordPolicy = {
+  label: string;
+  minLength: number;
+  requireNumber: boolean;
+  requireSymbol: boolean;
+  requireMixedCase: boolean;
+};
 
 export type AcceptInviteSuccess = LoginSuccess;
 
@@ -47,22 +75,165 @@ function readErrorMessage(data: ApiErrorBody | null, fallback: string) {
   return fallback;
 }
 
-export function storeCompanySession(result: LoginSuccess) {
-  window.localStorage.setItem(COMPANY_TOKEN_KEY, result.accessToken);
-  if (result.refreshToken) {
-    window.localStorage.setItem(COMPANY_REFRESH_KEY, result.refreshToken);
+export function clearCompanySession() {
+  if (typeof window === "undefined") return;
+  for (const key of LEGACY_TOKEN_KEYS) window.localStorage.removeItem(key);
+}
+
+function withAppHeaders(init: RequestInit = {}): RequestInit {
+  const headers = new Headers(init.headers);
+  headers.set(CLIENT_APP_HEADER, CLIENT_APP);
+  if (
+    !headers.has("Content-Type") &&
+    init.body &&
+    !(init.body instanceof FormData)
+  ) {
+    headers.set("Content-Type", "application/json");
   }
+  return { ...init, headers, credentials: "include" };
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+/** Set when the API ended the session for inactivity. */
+let sessionEndedForIdle = false;
+
+/**
+ * Swaps the refresh cookie for a new access cookie. Concurrent callers share
+ * one request, because refresh tokens are single-use.
+ */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(
+      `${API_BASE}/auth/refresh`,
+      withAppHeaders({ method: "POST", body: "{}" }),
+    )
+      .then(async (response) => {
+        if (!response.ok) {
+          const data = (await response.json().catch(() => null)) as
+            | ApiErrorBody
+            | null;
+          sessionEndedForIdle = /inactivity/i.test(readErrorMessage(data, ""));
+        }
+        return response.ok;
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  clearCompanySession();
+  if (window.location.pathname !== "/login") {
+    const next = `${window.location.pathname}${window.location.search}`;
+    const reason = sessionEndedForIdle ? "&reason=idle" : "";
+    window.location.href = `/login?next=${encodeURIComponent(next)}${reason}`;
+  }
+}
+
+/**
+ * Authenticated fetch: sends the session cookie, and on 401 refreshes once and
+ * retries before sending the user to the login page.
+ */
+/** Tells the API the user is active, so the idle timeout does not end the session. */
+export async function pingActivity() {
+  try {
+    await sessionFetch("/auth/activity", { method: "POST", body: "{}" });
+  } catch {
+    // Best effort; the next real request also counts as activity.
+  }
+}
+
+async function sessionFetch(path: string, init: RequestInit = {}) {
+  const url = `${API_BASE}${path}`;
+  let response = await fetch(url, withAppHeaders(init));
+  if (response.status === 401 && (await refreshSession())) {
+    response = await fetch(url, withAppHeaders(init));
+  }
+  if (response.status === 401) {
+    redirectToLogin();
+  }
+  return response;
+}
+
+export async function logoutRequest() {
+  try {
+    await fetch(
+      `${API_BASE}/auth/logout`,
+      withAppHeaders({ method: "POST", body: "{}" }),
+    );
+  } catch {
+    // Local sign-out still proceeds if the API is unreachable.
+  }
+  clearCompanySession();
+}
+
+export async function verifyMfaRequest(
+  mfaToken: string,
+  code: string,
+): Promise<LoginSuccess> {
+  const response = await fetch(
+    `${API_BASE}/auth/mfa/verify`,
+    withAppHeaders({
+      method: "POST",
+      body: JSON.stringify({ mfaToken, code }),
+    }),
+  );
+  const data = (await response.json().catch(() => null)) as
+    | LoginSuccess
+    | ApiErrorBody
+    | null;
+  if (!response.ok) {
+    throw new Error(
+      readErrorMessage(
+        data as ApiErrorBody | null,
+        "That code did not work. Try again.",
+      ),
+    );
+  }
+  return data as LoginSuccess;
+}
+
+export async function verifyDeviceRequest(
+  deviceToken: string,
+  code: string,
+): Promise<LoginSuccess> {
+  const response = await fetch(
+    `${API_BASE}/auth/device/verify`,
+    withAppHeaders({
+      method: "POST",
+      body: JSON.stringify({ deviceToken, code }),
+    }),
+  );
+  const data = (await response.json().catch(() => null)) as
+    | LoginSuccess
+    | ApiErrorBody
+    | null;
+  if (!response.ok) {
+    throw new Error(
+      readErrorMessage(
+        data as ApiErrorBody | null,
+        "That code did not work. Try again.",
+      ),
+    );
+  }
+  return data as LoginSuccess;
 }
 
 export async function loginRequest(
   email: string,
   password: string,
 ): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
+  const response = await fetch(
+    `${API_BASE}/auth/login`,
+    withAppHeaders({
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  );
 
   const data = (await response.json().catch(() => null)) as
     | LoginResponse
@@ -87,11 +258,10 @@ export async function acceptInviteRequest(input: {
   firstName?: string;
   lastName?: string;
 }): Promise<AcceptInviteSuccess> {
-  const response = await fetch(`${API_BASE}/auth/invites/accept`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  const response = await fetch(
+    `${API_BASE}/auth/invites/accept`,
+    withAppHeaders({ method: "POST", body: JSON.stringify(input) }),
+  );
 
   const data = (await response.json().catch(() => null)) as
     | AcceptInviteSuccess
@@ -138,8 +308,24 @@ export function forgotPasswordRequest(email: string) {
   );
 }
 
+export function verifyInviteRequest(token: string) {
+  return publicAuthPost<{
+    valid: true;
+    email: string;
+    passwordPolicy: PasswordPolicy;
+  }>(
+    "/auth/invites/verify",
+    { token },
+    "This invite link is invalid or has expired.",
+  );
+}
+
 export function verifyResetTokenRequest(token: string) {
-  return publicAuthPost<{ valid: true; email: string }>(
+  return publicAuthPost<{
+    valid: true;
+    email: string;
+    passwordPolicy: PasswordPolicy;
+  }>(
     "/auth/reset-password/verify",
     { token },
     "This password reset link is invalid or has expired.",
@@ -154,34 +340,12 @@ export function resetPasswordRequest(token: string, password: string) {
   );
 }
 
-export function getCompanyToken() {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(COMPANY_TOKEN_KEY);
-}
-
 async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
   fallbackError = "Request failed.",
 ): Promise<T> {
-  const token = getCompanyToken();
-  const headers = new Headers(init.headers);
-
-  if (
-    !headers.has("Content-Type") &&
-    init.body &&
-    !(init.body instanceof FormData)
-  ) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
+  const response = await sessionFetch(path, init);
 
   const data = (await response.json().catch(() => null)) as
     | T
@@ -189,11 +353,6 @@ async function apiFetch<T>(
     | null;
 
   if (!response.ok) {
-    if (response.status === 401 && typeof window !== "undefined") {
-      window.localStorage.removeItem(COMPANY_TOKEN_KEY);
-      window.localStorage.removeItem(COMPANY_REFRESH_KEY);
-      window.location.href = "/login";
-    }
     throw new Error(readErrorMessage(data as ApiErrorBody | null, fallbackError));
   }
 
@@ -286,10 +445,33 @@ export async function addClientContact(
   );
 }
 
+export type ApiPaginationMeta = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+};
+
 export async function listClients(status?: ApiClientStatus) {
   const query = status ? `?status=${encodeURIComponent(status)}` : "";
   return apiFetch<ApiClient[]>(
     `/clients${query}`,
+    { method: "GET" },
+    "Unable to load client companies.",
+  );
+}
+
+export async function listClientsPage(params: {
+  status?: ApiClientStatus;
+  page: number;
+  limit: number;
+}) {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  query.set("page", String(params.page));
+  query.set("limit", String(params.limit));
+  return apiFetch<{ items: ApiClient[]; meta: ApiPaginationMeta }>(
+    `/clients?${query.toString()}`,
     { method: "GET" },
     "Unable to load client companies.",
   );
@@ -734,7 +916,114 @@ export type AuthMeResponse = {
   isPlatformUser: boolean;
   roles: string[];
   permissions: string[];
+  mfaEnabled?: boolean;
+  mfaRequiredByOrganisation?: boolean;
+  mfaRecoveryCodesRemaining?: number;
+  requiresMfaSetup?: boolean;
+  /** Sign out after this many idle seconds; null means no idle limit. */
+  sessionIdleTimeoutSeconds?: number | null;
 };
+
+export type MfaSetupResponse = {
+  secret: string;
+  otpauth: string;
+  qrCodeDataUrl: string;
+};
+
+export type AuthSession = {
+  id: string;
+  app: string;
+  ip: string | null;
+  location: string | null;
+  userAgent: string | null;
+  mfaVerified: boolean;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  current: boolean;
+};
+
+export type LoginHistoryEntry = {
+  id: string;
+  app: string;
+  ip: string | null;
+  location: string | null;
+  userAgent: string | null;
+  mfaVerified: boolean;
+  signedInAt: string;
+  lastUsedAt: string;
+  endedAt: string | null;
+  endedReason: string | null;
+  active: boolean;
+  current: boolean;
+};
+
+export function startMfaSetup(currentCode?: string) {
+  return apiFetch<MfaSetupResponse>(
+    "/auth/mfa/setup",
+    {
+      method: "POST",
+      body: JSON.stringify(currentCode ? { currentCode } : {}),
+    },
+    "Unable to start two-step verification setup.",
+  );
+}
+
+export function enableMfa(code: string) {
+  return apiFetch<{ mfaEnabled: true; recoveryCodes: string[] }>(
+    "/auth/mfa/enable",
+    { method: "POST", body: JSON.stringify({ code }) },
+    "That code did not work. Try again.",
+  );
+}
+
+export function disableMfa(code: string) {
+  return apiFetch<{ mfaEnabled: false }>(
+    "/auth/mfa/disable",
+    { method: "POST", body: JSON.stringify({ code }) },
+    "Unable to turn off two-step verification.",
+  );
+}
+
+export function regenerateRecoveryCodes(code: string) {
+  return apiFetch<{ recoveryCodes: string[] }>(
+    "/auth/mfa/recovery-codes",
+    { method: "POST", body: JSON.stringify({ code }) },
+    "Unable to create new recovery codes.",
+  );
+}
+
+export function listAuthSessions() {
+  return apiFetch<{ items: AuthSession[] }>(
+    "/auth/sessions",
+    { method: "GET" },
+    "Unable to load your sessions.",
+  );
+}
+
+export function revokeAuthSession(id: string) {
+  return apiFetch<{ revoked: true; current: boolean }>(
+    `/auth/sessions/${id}`,
+    { method: "DELETE" },
+    "Unable to sign out that session.",
+  );
+}
+
+export function revokeOtherAuthSessions() {
+  return apiFetch<{ revoked: number }>(
+    "/auth/sessions/revoke-others",
+    { method: "POST" },
+    "Unable to sign out other sessions.",
+  );
+}
+
+export function getLoginHistory() {
+  return apiFetch<{ items: LoginHistoryEntry[] }>(
+    "/auth/login-history",
+    { method: "GET" },
+    "Unable to load login history.",
+  );
+}
 
 export type UpdateAuthProfileInput = {
   firstName: string;
@@ -1233,19 +1522,10 @@ export async function downloadCompanySupportAttachment(
   downloadPath: string,
   fileName: string,
 ) {
-  const token = getCompanyToken();
-  const response = await fetch(`${API_BASE}${downloadPath}`, {
-    method: "GET",
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const response = await sessionFetch(downloadPath, { method: "GET" });
 
   if (!response.ok) {
     const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
-    if (response.status === 401 && typeof window !== "undefined") {
-      window.localStorage.removeItem(COMPANY_TOKEN_KEY);
-      window.localStorage.removeItem(COMPANY_REFRESH_KEY);
-      window.location.href = "/login";
-    }
     throw new Error(
       readErrorMessage(data, "Unable to download attachment."),
     );
@@ -2225,6 +2505,30 @@ export async function listEmployees(params?: {
   );
 }
 
+export async function listEmployeesPage(params: {
+  status?: ApiEmployeeStatus;
+  category?: ApiEmployeeCategory;
+  clientId?: string;
+  undeployed?: boolean;
+  search?: string;
+  page: number;
+  limit: number;
+}) {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.category) query.set("category", params.category);
+  if (params.clientId) query.set("clientId", params.clientId);
+  if (params.undeployed) query.set("undeployed", "true");
+  if (params.search?.trim()) query.set("search", params.search.trim());
+  query.set("page", String(params.page));
+  query.set("limit", String(params.limit));
+  return apiFetch<{ items: ApiEmployeeListItem[]; meta: ApiPaginationMeta }>(
+    `/employees?${query.toString()}`,
+    { method: "GET" },
+    "Unable to load employees.",
+  );
+}
+
 export type ApiEmploymentArrangement =
   | "company"
   | "client"
@@ -2344,6 +2648,14 @@ export async function addEmployeeDocument(
   );
 }
 
+export async function getEmployee(id: string) {
+  return apiFetch<ApiEmployeeListItem>(
+    `/employees/${id}`,
+    { method: "GET" },
+    "Unable to load employee details.",
+  );
+}
+
 export async function updateEmployee(
   id: string,
   payload: {
@@ -2354,7 +2666,14 @@ export async function updateEmployee(
     category?: ApiEmployeeCategory;
     status?: ApiEmployeeStatus;
     jobTitle?: string;
+    qualification?: string;
+    gender?: ApiEmployeeGender | null;
+    nationality?: string;
+    address?: string;
+    dateOfBirth?: string | null;
     hireDate?: string | null;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
     notes?: string;
   },
 ) {
@@ -3767,22 +4086,13 @@ export async function downloadClientInvoicePdf(
   invoiceId: string,
   fileName?: string,
 ) {
-  const token = getCompanyToken();
-  const response = await fetch(
-    `${API_BASE}/client-billing/invoices/${invoiceId}/pdf`,
-    {
-      method: "GET",
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    },
+  const response = await sessionFetch(
+    `/client-billing/invoices/${invoiceId}/pdf`,
+    { method: "GET" },
   );
 
   if (!response.ok) {
     const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
-    if (response.status === 401 && typeof window !== "undefined") {
-      window.localStorage.removeItem(COMPANY_TOKEN_KEY);
-      window.localStorage.removeItem(COMPANY_REFRESH_KEY);
-      window.location.href = "/login";
-    }
     throw new Error(
       readErrorMessage(data, "Unable to download invoice PDF."),
     );
@@ -4594,6 +4904,38 @@ export async function getPayrollPayslip(payslipId: string) {
     { method: "GET" },
     "Unable to load payslip.",
   );
+}
+
+export async function emailPayrollPeriodPayslips(periodId: string) {
+  return apiFetch<{ queued: number; alreadySent: number; noEmail: number }>(
+    `/payroll/periods/${periodId}/payslips/email`,
+    { method: "POST" },
+    "Unable to queue payslip emails.",
+  );
+}
+
+export async function downloadPayrollPayslipPdf(
+  payslipId: string,
+  fileName?: string,
+) {
+  const response = await sessionFetch(`/payroll/payslips/${payslipId}/pdf`, {
+    method: "GET",
+  });
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(readErrorMessage(data, "Unable to download payslip PDF."));
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName || `Payslip-${payslipId}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function listMyPayslips() {

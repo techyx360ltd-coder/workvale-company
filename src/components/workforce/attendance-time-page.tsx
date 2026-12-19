@@ -6,6 +6,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { SubmitAttendanceModal } from "@/components/workforce/submit-attendance-modal";
 import {
   getDailyAttendance,
   getMissingAttendance,
@@ -71,6 +72,51 @@ function todayIso() {
   return `${year}-${month}-${day}`;
 }
 
+function currentMonthIso() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function parseMonthIso(value: string) {
+  const [y, m] = value.split("-").map(Number);
+  const now = new Date();
+  return {
+    year: Number.isFinite(y) && y > 2000 ? y : now.getFullYear(),
+    month: Number.isFinite(m) && m >= 1 && m <= 12 ? m : now.getMonth() + 1,
+  };
+}
+
+function formatMonthLabel(value: string) {
+  const { year, month } = parseMonthIso(value);
+  return new Date(year, month - 1, 1).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function csvCell(value: unknown) {
+  const text = String(value ?? "");
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function downloadCsv(filename: string, headers: string[], rows: unknown[][]) {
+  const lines = [
+    headers.map(csvCell).join(","),
+    ...rows.map((row) => row.map(csvCell).join(",")),
+  ];
+  const blob = new Blob([lines.join("\r\n")], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 export function AttendanceTimePage() {
   const { openSidebar } = useDashboardShell();
   const [tab, setTab] = useState<AttendanceRegisterTab>("daily");
@@ -80,6 +126,11 @@ export function AttendanceTimePage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [dateIso, setDateIso] = useState(todayIso);
+  const [monthIso, setMonthIso] = useState(currentMonthIso);
+  const [submitModal, setSubmitModal] = useState<{
+    date: string;
+    location?: string | null;
+  } | null>(null);
   const [status, setStatus] = useState<AttendanceStatus | "all">("all");
   const [clientCompany, setClientCompany] = useState("all");
   const [location, setLocation] = useState("all");
@@ -97,14 +148,11 @@ export function AttendanceTimePage() {
 
   const loadAttendance = useCallback(async () => {
     setLoading(true);
-    const now = new Date();
+    const { year, month } = parseMonthIso(monthIso);
     try {
       const [dailyRes, monthlyRes, missingRes] = await Promise.all([
         getDailyAttendance({ date: dateIso }),
-        getMonthlyAttendance({
-          year: now.getFullYear(),
-          month: now.getMonth() + 1,
-        }),
+        getMonthlyAttendance({ year, month }),
         getMissingAttendance({ date: dateIso }),
       ]);
       setRecords(dailyRes.items.map(mapApiAttendanceRecord));
@@ -118,7 +166,7 @@ export function AttendanceTimePage() {
     } finally {
       setLoading(false);
     }
-  }, [dateIso]);
+  }, [dateIso, monthIso]);
 
   useEffect(() => {
     void loadAttendance();
@@ -268,8 +316,115 @@ export function AttendanceTimePage() {
   const selectedMissing =
     filteredMissing.find((row) => row.id === selectedMissingId) ?? null;
 
-  function notifyStub(title: string, description: string) {
-    toast.info(title, description);
+  function exportCurrentTab() {
+    if (tab === "daily") {
+      if (filteredDaily.length === 0) {
+        toast.info("Nothing to export", "No daily attendance rows match your filters.");
+        return;
+      }
+      downloadCsv(
+        `attendance-daily-${dateIso}.csv`,
+        [
+          "Date",
+          "Employee Number",
+          "Employee Name",
+          "Client / Scope",
+          "Department",
+          "Location",
+          "Status",
+          "Clock In",
+          "Clock Out",
+          "Overtime Hours",
+          "Source",
+          "Notes",
+        ],
+        filteredDaily.map((row) => [
+          row.dateIso,
+          row.employeeNumber,
+          row.employeeName,
+          row.clientCompany ?? "Internal",
+          row.department,
+          row.workLocation,
+          row.status,
+          row.clockIn ?? "",
+          row.clockOut ?? "",
+          row.overtimeHours,
+          row.source,
+          row.notes ?? "",
+        ]),
+      );
+      toast.success("Export downloaded", `Exported ${filteredDaily.length} daily records.`);
+      return;
+    }
+
+    if (tab === "monthly") {
+      if (filteredMonthly.length === 0) {
+        toast.info("Nothing to export", "No monthly summaries match your filters.");
+        return;
+      }
+      downloadCsv(
+        `attendance-monthly-${monthIso}.csv`,
+        [
+          "Month",
+          "Employee Number",
+          "Employee Name",
+          "Client / Scope",
+          "Department",
+          "Location",
+          "Expected Days",
+          "Present Days",
+          "Absent Days",
+          "Late Days",
+          "Leave Days",
+          "Overtime Hours",
+          "Attendance Rate (%)",
+        ],
+        filteredMonthly.map((row) => [
+          monthIso,
+          row.employeeNumber,
+          row.employeeName,
+          row.clientCompany ?? "Internal",
+          row.department,
+          row.workLocation,
+          row.expectedDays,
+          row.presentDays,
+          row.absentDays,
+          row.lateDays,
+          row.leaveDays,
+          row.overtimeHours,
+          row.attendanceRate,
+        ]),
+      );
+      toast.success("Export downloaded", `Exported ${filteredMonthly.length} monthly summaries.`);
+      return;
+    }
+
+    if (filteredMissing.length === 0) {
+      toast.info("Nothing to export", "No missing submission alerts match your filters.");
+      return;
+    }
+    downloadCsv(
+      `attendance-missing-${dateIso}.csv`,
+      [
+        "Date",
+        "Client / Scope",
+        "Location",
+        "Supervisor",
+        "Expected",
+        "Submitted",
+        "Missing",
+      ],
+      filteredMissing.map((row) => [
+        row.dateIso,
+        row.clientCompany ?? "Internal",
+        row.location,
+        row.supervisor,
+        row.expectedCount,
+        row.submittedCount,
+        row.missingCount,
+      ]),
+    );
+    toast.success("Export downloaded", `Exported ${filteredMissing.length} missing alerts.`);
   }
 
   async function saveAttendanceEdit(next: {
@@ -339,24 +494,14 @@ export function AttendanceTimePage() {
             </Link>
             <button
               type="button"
-              onClick={() =>
-                notifyStub(
-                  "Export started",
-                  "Attendance export will download when the API is connected.",
-                )
-              }
+              onClick={exportCurrentTab}
               className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
             >
               Export
             </button>
             <button
               type="button"
-              onClick={() =>
-                notifyStub(
-                  "Submit attendance",
-                  "Daily submission wizard will open here next.",
-                )
-              }
+              onClick={() => setSubmitModal({ date: dateIso })}
               className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Submit attendance
@@ -440,6 +585,19 @@ export function AttendanceTimePage() {
                     />
                   </label>
                 ) : null}
+                {tab === "monthly" ? (
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-medium text-muted">
+                      Month
+                    </span>
+                    <input
+                      type="month"
+                      value={monthIso}
+                      onChange={(event) => setMonthIso(event.target.value)}
+                      className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+                    />
+                  </label>
+                ) : null}
                 {tab === "daily" ? (
                   <CustomSelect
                     label="Status"
@@ -507,20 +665,28 @@ export function AttendanceTimePage() {
             {tab === "daily" ? (
               <DailyDetail
                 record={selectedDaily}
-                onStub={notifyStub}
                 onEdit={() => setEditingRecord(selectedDaily)}
               />
             ) : null}
             {tab === "monthly" ? (
               <MonthlyDetail
                 record={selectedMonthly}
-                onStub={notifyStub}
+                monthLabel={formatMonthLabel(monthIso)}
+                onViewDaily={(employeeName) => {
+                  setSearch(employeeName);
+                  setTab("daily");
+                }}
               />
             ) : null}
             {tab === "missing" ? (
               <MissingDetail
                 record={selectedMissing}
-                onStub={notifyStub}
+                onSubmitLocation={(alert) =>
+                  setSubmitModal({
+                    date: alert.dateIso || dateIso,
+                    location: alert.location,
+                  })
+                }
               />
             ) : null}
           </aside>
@@ -532,6 +698,14 @@ export function AttendanceTimePage() {
           saving={savingEdit}
           onClose={() => setEditingRecord(null)}
           onSave={saveAttendanceEdit}
+        />
+      ) : null}
+      {submitModal ? (
+        <SubmitAttendanceModal
+          initialDate={submitModal.date}
+          initialLocation={submitModal.location}
+          onClose={() => setSubmitModal(null)}
+          onSubmitted={() => void loadAttendance()}
         />
       ) : null}
     </>
@@ -823,11 +997,9 @@ function DetailShell({
 
 function DailyDetail({
   record,
-  onStub,
   onEdit,
 }: {
   record: AttendanceRecord | null;
-  onStub: (title: string, description: string) => void;
   onEdit: () => void;
 }) {
   if (!record) {
@@ -886,18 +1058,6 @@ function DailyDetail({
         >
           Edit status
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            onStub(
-              "Correction requested",
-              "Approval workflow for attendance corrections will open here.",
-            )
-          }
-          className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-        >
-          Request correction
-        </button>
       </div>
     </DetailShell>
   );
@@ -905,10 +1065,12 @@ function DailyDetail({
 
 function MonthlyDetail({
   record,
-  onStub,
+  monthLabel,
+  onViewDaily,
 }: {
   record: MonthlyAttendanceSummary | null;
-  onStub: (title: string, description: string) => void;
+  monthLabel: string;
+  onViewDaily: (employeeName: string) => void;
 }) {
   if (!record) {
     return (
@@ -949,29 +1111,18 @@ function MonthlyDetail({
       </dl>
 
       <div className="mt-6 flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={() =>
-            onStub(
-              "Payroll feed",
-              "Attendance summary will sync into the next payroll run.",
-            )
-          }
-          className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+        <Link
+          href="/payroll-runs"
+          className="rounded-xl bg-primary px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-primary-hover"
         >
-          Send to payroll
-        </button>
+          Open payroll runs
+        </Link>
         <button
           type="button"
-          onClick={() =>
-            onStub(
-              "Monthly detail",
-              `${record.employeeName} · December 2026`,
-            )
-          }
+          onClick={() => onViewDaily(record.employeeName)}
           className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
         >
-          View day breakdown
+          View daily records ({monthLabel})
         </button>
       </div>
     </DetailShell>
@@ -980,10 +1131,10 @@ function MonthlyDetail({
 
 function MissingDetail({
   record,
-  onStub,
+  onSubmitLocation,
 }: {
   record: MissingAttendanceAlert | null;
-  onStub: (title: string, description: string) => void;
+  onSubmitLocation: (alert: MissingAttendanceAlert) => void;
 }) {
   if (!record) {
     return (
@@ -1016,28 +1167,17 @@ function MissingDetail({
       <div className="mt-6 flex flex-col gap-2">
         <button
           type="button"
-          onClick={() =>
-            onStub(
-              "Reminder queued",
-              `${record.supervisor} will be notified about ${record.location}.`,
-            )
-          }
+          onClick={() => onSubmitLocation(record)}
           className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-        >
-          Remind supervisor
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            onStub(
-              "Submit attendance",
-              "Daily submission for this location will open here.",
-            )
-          }
-          className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
         >
           Submit now
         </button>
+        <Link
+          href="/messages"
+          className="rounded-xl border border-border px-4 py-2.5 text-center text-sm font-semibold text-navy hover:bg-surface"
+        >
+          Message supervisor
+        </Link>
       </div>
     </DetailShell>
   );

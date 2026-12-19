@@ -10,6 +10,7 @@ export type SettingsSectionId =
   | "roles-permissions"
   | "security-settings"
   | "my-profile"
+  | "account-security"
   | "subscription-billing"
   | "workspace-modules"
   | "notification-preferences";
@@ -19,6 +20,37 @@ export type SettingsNavGroup = {
   label: string;
   items: { id: SettingsSectionId; label: string }[];
 };
+
+/** Personal sections every signed-in user may open. */
+const PERSONAL_SECTIONS = new Set<SettingsSectionId>([
+  "my-profile",
+  "account-security",
+]);
+
+/** Company-wide sections need one of these permissions (the API enforces too). */
+const SECTION_PERMISSIONS: Partial<Record<SettingsSectionId, string[]>> = {
+  "roles-permissions": ["roles.read"],
+};
+const DEFAULT_SECTION_PERMISSIONS = ["settings.update"];
+
+export function canOpenSettingsSection(
+  id: SettingsSectionId,
+  can: (...permissions: string[]) => boolean,
+) {
+  if (PERSONAL_SECTIONS.has(id)) return true;
+  return can(...(SECTION_PERMISSIONS[id] ?? DEFAULT_SECTION_PERMISSIONS));
+}
+
+export function visibleSettingsNavGroups(
+  can: (...permissions: string[]) => boolean,
+): SettingsNavGroup[] {
+  return settingsNavGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canOpenSettingsSection(item.id, can)),
+    }))
+    .filter((group) => group.items.length > 0);
+}
 
 export const settingsNavGroups: SettingsNavGroup[] = [
   {
@@ -54,6 +86,7 @@ export const settingsNavGroups: SettingsNavGroup[] = [
     label: "Account",
     items: [
       { id: "my-profile", label: "My Profile" },
+      { id: "account-security", label: "Sign-in & Security" },
       { id: "subscription-billing", label: "Subscription & Billing" },
       { id: "workspace-modules", label: "Workspace Modules" },
       { id: "notification-preferences", label: "Notification Preferences" },
@@ -232,37 +265,6 @@ export const billingModelOptions = [
   "Hybrid Billing",
 ] as const;
 
-export const defaultRoles = [
-  {
-    name: "Company Owner",
-    description: "Full access to the company workspace and billing.",
-  },
-  {
-    name: "HR Manager",
-    description: "Employees, leave, attendance, and workforce records.",
-  },
-  {
-    name: "Operations Manager",
-    description: "Clients, contracts, deployments, and site operations.",
-  },
-  {
-    name: "Payroll Officer",
-    description: "Payroll runs, payslips, and salary components.",
-  },
-  {
-    name: "Finance Officer",
-    description: "Client invoicing, receivables, and financial reports.",
-  },
-  {
-    name: "Recruiter",
-    description: "Vacancies, candidates, and hiring workflows.",
-  },
-  {
-    name: "Training Manager",
-    description: "Training programmes and development records.",
-  },
-] as const;
-
 export const passwordRequirementOptions = [
   "Minimum 8 characters",
   "Minimum 10 characters with number & symbol",
@@ -314,21 +316,19 @@ export function createDefaultNotificationMatrix(): NotificationMatrix {
 }
 
 /** Demo assumes KYC/verification is approved — locked identity fields. */
-export const defaultCompanyKycApproved = true;
-
-export const defaultCompanyInformation = {
-  registeredName: "Workvale Demo Outsourcing Ltd",
-  tradingName: "Workvale Workforce",
-  registrationNumber: "RC-1849203",
-  businessType: "Limited Liability Company",
-  industry: "Outsourcing Services",
-  email: "ops@workvale.demo",
-  phone: "+234 801 000 1122",
-  website: "https://www.workvale.demo",
-  country: "Nigeria",
-  state: "Lagos",
-  city: "Lagos",
-  address: "12 Adeola Odeku Street, Victoria Island, Lagos",
+export type CompanyInformationData = {
+  registeredName: string;
+  tradingName: string;
+  registrationNumber: string;
+  businessType: string;
+  industry: string;
+  email: string;
+  phone: string;
+  website: string;
+  country: string;
+  state: string;
+  city: string;
+  address: string;
 };
 
 /** Fields locked after KYC / company verification approval. */
@@ -340,105 +340,76 @@ export const kycLockedCompanyFields = [
   "email",
 ] as const;
 
-export const defaultCompanyBranding = {
-  logoName: "",
-  logoDataUrl: "",
-  primaryColour: "#08BB1E",
-  secondaryColour: "#051C3D",
-  displayName: "Workvale Workforce",
-  website: "https://www.workvale.demo",
-  welcomeMessage:
-    "Welcome to your workspace. Manage employees, clients, and deployments in one place.",
+export type CompanyBrandingData = {
+  logoName: string;
+  logoDataUrl: string;
+  primaryColour: string;
+  secondaryColour: string;
+  displayName: string;
+  website: string;
+  welcomeMessage: string;
 };
 
-export const defaultRegionalPreferences = {
-  country: "Nigeria",
-  timeZone: "Africa/Lagos",
-  currency: "NGN – Nigerian Naira",
-  dateFormat: "DD/MM/YYYY",
-  timeFormat: "12-hour",
-  firstDayOfWeek: "Monday",
+export type RegionalPreferencesData = {
+  country: string;
+  timeZone: string;
+  currency: string;
+  dateFormat: string;
+  timeFormat: string;
+  firstDayOfWeek: string;
 };
 
-export const defaultEmployeeSettings = {
-  idPrefix: "EMP-",
-  idGeneration: "Automatic",
-  defaultEmploymentTypes: ["Internal Employee", "Outsourced Employee"],
-  requiredFields: ["Email", "Phone", "Job Title", "Hire Date"],
-  allowSelfRegistration: false,
-  enableSelfServicePortal: true,
-  requireDocumentUpload: true,
+export type EmployeeSettingsData = {
+  idPrefix: string;
+  idGeneration: string;
+  defaultEmploymentTypes: string[];
+  requiredFields: string[];
+  allowSelfRegistration: boolean;
+  enableSelfServicePortal: boolean;
+  requireDocumentUpload: boolean;
 };
 
-export const defaultAttendanceSettings = {
-  trackingMethod: "Supervisor submission",
-  workingDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-  workStartTime: "08:00",
-  workEndTime: "17:00",
-  gracePeriodMinutes: "15",
-  overtimeTracking: true,
-  submissionFrequency: "Daily",
-  correctionApproval: true,
-  allowClientSupervisorSubmit: true,
-  enableEmployeeSubmit: false,
-  requireAbsenceRemarks: true,
+export type AttendanceSettingsData = {
+  trackingMethod: string;
+  workingDays: string[];
+  workStartTime: string;
+  workEndTime: string;
+  gracePeriodMinutes: string;
+  overtimeTracking: boolean;
+  submissionFrequency: string;
+  correctionApproval: boolean;
+  allowClientSupervisorSubmit: boolean;
+  enableEmployeeSubmit: boolean;
+  requireAbsenceRemarks: boolean;
 };
 
-export const defaultLeaveSettings = {
-  leaveTypes: ["Annual Leave", "Sick Leave", "Casual Leave", "Maternity Leave"],
-  annualEntitlement: "21",
-  carryoverRule: "Carry up to 5 days",
-  minimumNoticeDays: "3",
-  allowHalfDay: true,
-  allowNegativeBalance: false,
-  approvalStages: ["Employee", "Client Supervisor", "Company HR"],
+export type LeaveSettingsData = {
+  leaveTypes: string[];
+  annualEntitlement: string;
+  carryoverRule: string;
+  minimumNoticeDays: string;
+  allowHalfDay: boolean;
+  allowNegativeBalance: boolean;
+  approvalStages: string[];
 };
 
-export const defaultPayrollSettings = {
-  frequency: "Monthly",
-  cutOffDate: "25",
-  paymentDate: "28",
-  currency: "NGN – Nigerian Naira",
-  salaryMethod: "Fixed monthly salary",
-  overtimeRules: "1.5x after standard hours",
-  approvalRequired: true,
-  payslipGeneration: true,
-  salaryComponents: [
-    "Basic Salary",
-    "Housing Allowance",
-    "Transport Allowance",
-    "Overtime",
-    "Deductions",
-  ],
+export type SecuritySettingsData = {
+  twoFactorEnabled: boolean;
+  passwordRequirements: string;
+  sessionTimeout: string;
+  restrictUnknownDevices: boolean;
+  loginActivitySummary: string;
+  activeSessionsCount: string;
 };
 
-export const defaultBillingSettings = {
-  invoiceCurrency: "NGN – Nigerian Naira",
-  paymentTerms: "Net 30",
-  invoicePrefix: "INV-",
-  invoiceGeneration: "Automatic",
-  duePeriod: "30 days",
-  taxConfiguration: "VAT 7.5% (Nigeria)",
-  invoiceApprovalRequired: true,
-};
-
-export const defaultSecuritySettings = {
-  twoFactorEnabled: true,
-  passwordRequirements: "Minimum 10 characters with number & symbol",
-  sessionTimeout: "1 hour",
-  restrictUnknownDevices: true,
-  loginActivitySummary: "Last login today at 09:14 from Lagos, NG",
-  activeSessionsCount: "3 active sessions",
-};
-
-export const defaultSubscriptionBilling = {
-  currentPlan: "Professional",
-  status: "Active",
-  billingCycle: "Annually",
-  employeeAllowance: "500",
-  employeeUsage: "312",
-  nextRenewalDate: "14 Jan 2027",
-  subscriptionAmount: "₦2,400,000 / year",
+export type SubscriptionBillingData = {
+  currentPlan: string;
+  status: string;
+  billingCycle: string;
+  employeeAllowance: string;
+  employeeUsage: string;
+  nextRenewalDate: string;
+  subscriptionAmount: string;
 };
 
 export function isSettingsSectionId(value: string): value is SettingsSectionId {

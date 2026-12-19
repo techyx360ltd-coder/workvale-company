@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
+import {
+  AddClientContactModal,
+  EditClientModal,
+} from "@/components/clients/client-detail-modals";
 import { Topbar } from "@/components/dashboard/topbar";
 import {
   getClient,
@@ -36,6 +41,10 @@ type ClientDetailPageProps = {
 export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
   const router = useRouter();
   const { openSidebar } = useDashboardShell();
+  const { can } = useCompanySession();
+  const canEdit = can("clients.update");
+  const [editOpen, setEditOpen] = useState(false);
+  const [addContactOpen, setAddContactOpen] = useState(false);
   const [client, setClient] = useState<ClientRecord | null>(null);
   const [detail, setDetail] = useState<{
     registrationNumber: string;
@@ -190,6 +199,15 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
+                {canEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditOpen(true)}
+                    className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+                  >
+                    Edit client
+                  </button>
+                ) : null}
                 <Link
                   href="/contracts-deployments"
                   className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
@@ -282,11 +300,22 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
             </section>
 
             <section className="rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-              <div className="border-b border-border px-6 py-5">
-                <h2 className="text-base font-semibold text-navy">Contacts</h2>
-                <p className="mt-1 text-sm text-muted">
-                  People linked to this client company.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-6 py-5">
+                <div>
+                  <h2 className="text-base font-semibold text-navy">Contacts</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    People linked to this client company.
+                  </p>
+                </div>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => setAddContactOpen(true)}
+                    className="rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
+                  >
+                    + Add contact
+                  </button>
+                ) : null}
               </div>
               {contacts.length === 0 ? (
                 <p className="px-6 py-10 text-center text-sm text-muted">
@@ -493,6 +522,33 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
           </>
         )}
       </div>
+      {editOpen && client && detail ? (
+        <EditClientModal
+          clientId={client.id}
+          initial={{
+            name: client.name,
+            industry: client.industry === "—" ? "" : client.industry,
+            registrationNumber:
+              detail.registrationNumber === "—" ? "" : detail.registrationNumber,
+            billingAddress:
+              detail.billingAddress === "—" ? "" : detail.billingAddress,
+            operationalAddress:
+              detail.operationalAddress === "—"
+                ? ""
+                : detail.operationalAddress,
+            notes: detail.notes === "—" ? "" : detail.notes,
+          }}
+          onClose={() => setEditOpen(false)}
+          onSaved={() => void refresh()}
+        />
+      ) : null}
+      {addContactOpen && client ? (
+        <AddClientContactModal
+          clientId={client.id}
+          onClose={() => setAddContactOpen(false)}
+          onAdded={() => void refresh()}
+        />
+      ) : null}
     </>
   );
 }

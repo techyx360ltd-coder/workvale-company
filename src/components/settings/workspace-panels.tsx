@@ -29,9 +29,9 @@ import {
   attendanceMethodOptions,
   carryoverRuleOptions,
   currencyOptions,
-  defaultAttendanceSettings,
-  defaultEmployeeSettings,
-  defaultLeaveSettings,
+  type AttendanceSettingsData,
+  type EmployeeSettingsData,
+  type LeaveSettingsData,
   employeeIdGenerationOptions,
   employmentTypeOptions,
   leaveTypeOptions,
@@ -64,15 +64,12 @@ function persist<T>(
 
 export function EmployeeSettingsPanel() {
   const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultEmployeeSettings);
-  const [saved, setSaved] = useState(defaultEmployeeSettings);
-
-  useEffect(() => {
-    if (!settings) return;
-    const next = settings.employee as typeof defaultEmployeeSettings;
-    setForm(next);
-    setSaved(next);
-  }, [settings]);
+  const [form, setForm] = useState(
+    () => settings!.employee as EmployeeSettingsData,
+  );
+  const [saved, setSaved] = useState(
+    () => settings!.employee as EmployeeSettingsData,
+  );
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -155,15 +152,12 @@ export function EmployeeSettingsPanel() {
 
 export function AttendanceSettingsPanel() {
   const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultAttendanceSettings);
-  const [saved, setSaved] = useState(defaultAttendanceSettings);
-
-  useEffect(() => {
-    if (!settings) return;
-    const next = settings.attendance as typeof defaultAttendanceSettings;
-    setForm(next);
-    setSaved(next);
-  }, [settings]);
+  const [form, setForm] = useState(
+    () => settings!.attendance as AttendanceSettingsData,
+  );
+  const [saved, setSaved] = useState(
+    () => settings!.attendance as AttendanceSettingsData,
+  );
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -274,15 +268,12 @@ export function AttendanceSettingsPanel() {
 
 export function LeaveSettingsPanel() {
   const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultLeaveSettings);
-  const [saved, setSaved] = useState(defaultLeaveSettings);
-
-  useEffect(() => {
-    if (!settings) return;
-    const next = settings.leave as typeof defaultLeaveSettings;
-    setForm(next);
-    setSaved(next);
-  }, [settings]);
+  const [form, setForm] = useState(
+    () => settings!.leave as LeaveSettingsData,
+  );
+  const [saved, setSaved] = useState(
+    () => settings!.leave as LeaveSettingsData,
+  );
 
   function addStage() {
     const next = approvalRoleOptions.find(

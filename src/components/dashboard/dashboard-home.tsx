@@ -16,7 +16,7 @@ import {
 } from "@/lib/api";
 import { organisationLabel } from "@/lib/company-session";
 import { greetingForNow } from "@/lib/greeting";
-import { formatMoney } from "@/lib/money";
+import { formatCompactMoney, formatMoney } from "@/lib/money";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
 
 type PillStatus =
@@ -66,7 +66,7 @@ function formatWhen(iso: string) {
 
 export function DashboardHome() {
   const router = useRouter();
-  const { session } = useCompanySession();
+  const { session, can, canAccessHref } = useCompanySession();
   const greeting = greetingForNow(
     organisationLabel(session?.organisation ?? null),
   );
@@ -130,8 +130,10 @@ export function DashboardHome() {
     const showMoney = (value: number | null | undefined) => {
       if (loading) return dash;
       if (value == null) return "—";
-      return formatMoney(value, financeCurrency);
+      return formatCompactMoney(value, financeCurrency);
     };
+    const showMoneyTitle = (value: number | null | undefined) =>
+      loading || value == null ? undefined : formatMoney(value, financeCurrency);
 
     return [
       {
@@ -175,6 +177,7 @@ export function DashboardHome() {
       {
         label: "Unpaid Payroll",
         value: showMoney(finance?.payrollUnpaid),
+        title: showMoneyTitle(finance?.payrollUnpaid),
         hint:
           finance?.payrollUnpaidRecords != null
             ? `${finance.payrollUnpaidRecords} record${finance.payrollUnpaidRecords === 1 ? "" : "s"} due`
@@ -187,6 +190,7 @@ export function DashboardHome() {
       {
         label: "Outstanding Invoices",
         value: showMoney(finance?.outstandingReceivables),
+        title: showMoneyTitle(finance?.outstandingReceivables),
         hint:
           finance?.openInvoiceCount != null
             ? `${finance.openInvoiceCount} open invoice${finance.openInvoiceCount === 1 ? "" : "s"}`
@@ -254,20 +258,24 @@ export function DashboardHome() {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => router.push("/employees/new")}
-            className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-          >
-            Add Employee
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push("/clients")}
-            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-          >
-            Add Client Company
-          </button>
+          {can("employees.create") && canAccessHref("/employees") ? (
+            <button
+              type="button"
+              onClick={() => router.push("/employees/new")}
+              className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+            >
+              Add Employee
+            </button>
+          ) : null}
+          {can("clients.create") && canAccessHref("/clients") ? (
+            <button
+              type="button"
+              onClick={() => router.push("/clients/new")}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+            >
+              Add Client Company
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -292,7 +300,10 @@ export function DashboardHome() {
             className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]"
           >
             <p className="text-sm text-muted">{kpi.label}</p>
-            <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
+            <p
+              className="mt-1 text-3xl font-bold tracking-tight text-navy"
+              title={"title" in kpi ? kpi.title : undefined}
+            >
               {kpi.value}
             </p>
             <p

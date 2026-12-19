@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import {
@@ -16,6 +16,7 @@ import {
   CompanyInformationPanel,
   RegionalPreferencesPanel,
 } from "@/components/settings/general-panels";
+import { AccountSecurityPanel } from "@/components/settings/account-security-panel";
 import { MyProfilePanel } from "@/components/settings/my-profile-panel";
 import {
   AttendanceSettingsPanel,
@@ -25,12 +26,26 @@ import {
   PayrollSettingsPanel,
 } from "@/components/settings/workspace-panels";
 import {
+  canOpenSettingsSection,
   isSettingsSectionId,
-  settingsNavGroups,
   settingsSectionLabel,
+  visibleSettingsNavGroups,
   type SettingsSectionId,
 } from "@/lib/company-settings";
-import { CompanySettingsProvider } from "@/components/settings/company-settings-context";
+import { useCompanySession } from "@/components/dashboard/company-session-provider";
+import {
+  CompanySettingsProvider,
+  useCompanySettings,
+} from "@/components/settings/company-settings-context";
+
+/** Sections that load their own data and do not need /organisations/me/settings. */
+const SELF_LOADED_SECTIONS = new Set<SettingsSectionId>([
+  "my-profile",
+  "account-security",
+  "workspace-modules",
+  "payroll-settings",
+  "billing-settings",
+]);
 
 function SettingsContent({
   section,
@@ -39,11 +54,15 @@ function SettingsContent({
   section: SettingsSectionId;
   onSectionChange: (id: SettingsSectionId) => void;
 }) {
+  const { can } = useCompanySession();
+  const { settings, loading, error, reload } = useCompanySettings();
+  const groups = visibleSettingsNavGroups(can);
+  const needsCompanySettings = !SELF_LOADED_SECTIONS.has(section);
   return (
     <div className="grid gap-6 xl:grid-cols-[260px_minmax(0,1fr)]">
       <aside className="h-fit rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:sticky xl:top-24">
         <nav aria-label="Company settings" className="space-y-5">
-          {settingsNavGroups.map((group) => (
+          {groups.map((group) => (
             <div key={group.id}>
               <p className="px-2 text-[11px] font-semibold tracking-wide text-muted uppercase">
                 {group.label}
@@ -74,28 +93,68 @@ function SettingsContent({
       </aside>
 
       <div className="min-w-0">
-        {section === "company-information" ? <CompanyInformationPanel /> : null}
-        {section === "company-branding" ? <CompanyBrandingPanel /> : null}
-        {section === "regional-preferences" ? (
-          <RegionalPreferencesPanel />
-        ) : null}
-        {section === "employee-settings" ? <EmployeeSettingsPanel /> : null}
-        {section === "attendance-settings" ? (
-          <AttendanceSettingsPanel />
-        ) : null}
-        {section === "leave-settings" ? <LeaveSettingsPanel /> : null}
-        {section === "payroll-settings" ? <PayrollSettingsPanel /> : null}
-        {section === "billing-settings" ? <BillingSettingsPanel /> : null}
-        {section === "roles-permissions" ? <RolesPermissionsPanel /> : null}
-        {section === "security-settings" ? <SecuritySettingsPanel /> : null}
-        {section === "my-profile" ? <MyProfilePanel /> : null}
-        {section === "subscription-billing" ? (
-          <SubscriptionBillingPanel />
-        ) : null}
-        {section === "workspace-modules" ? <WorkspaceModulesPanel /> : null}
-        {section === "notification-preferences" ? (
-          <NotificationPreferencesPanel />
-        ) : null}
+        {needsCompanySettings && loading ? (
+          <div className="rounded-2xl border border-border bg-white p-8 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
+            <div className="h-5 w-48 animate-pulse rounded bg-surface" />
+            <div className="mt-3 h-4 w-72 animate-pulse rounded bg-surface" />
+            <div className="mt-6 grid gap-4 md:grid-cols-2">
+              <div className="h-11 animate-pulse rounded-xl bg-surface" />
+              <div className="h-11 animate-pulse rounded-xl bg-surface" />
+              <div className="h-11 animate-pulse rounded-xl bg-surface" />
+              <div className="h-11 animate-pulse rounded-xl bg-surface" />
+            </div>
+          </div>
+        ) : needsCompanySettings && (error || !settings) ? (
+          <div className="rounded-2xl border border-border bg-white p-8 text-center shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
+            <h2 className="text-base font-semibold text-navy">
+              Unable to load company settings
+            </h2>
+            <p className="mt-1.5 text-sm text-muted">
+              {error ?? "Settings could not be loaded right now."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="mt-5 inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            {section === "company-information" ? (
+              <CompanyInformationPanel />
+            ) : null}
+            {section === "company-branding" ? <CompanyBrandingPanel /> : null}
+            {section === "regional-preferences" ? (
+              <RegionalPreferencesPanel />
+            ) : null}
+            {section === "employee-settings" ? <EmployeeSettingsPanel /> : null}
+            {section === "attendance-settings" ? (
+              <AttendanceSettingsPanel />
+            ) : null}
+            {section === "leave-settings" ? <LeaveSettingsPanel /> : null}
+            {section === "payroll-settings" ? <PayrollSettingsPanel /> : null}
+            {section === "billing-settings" ? <BillingSettingsPanel /> : null}
+            {section === "roles-permissions" ? (
+              <RolesPermissionsPanel />
+            ) : null}
+            {section === "security-settings" ? (
+              <SecuritySettingsPanel />
+            ) : null}
+            {section === "my-profile" ? <MyProfilePanel /> : null}
+            {section === "account-security" ? <AccountSecurityPanel /> : null}
+            {section === "subscription-billing" ? (
+              <SubscriptionBillingPanel />
+            ) : null}
+            {section === "workspace-modules" ? (
+              <WorkspaceModulesPanel />
+            ) : null}
+            {section === "notification-preferences" ? (
+              <NotificationPreferencesPanel />
+            ) : null}
+          </>
+        )}
       </div>
     </div>
   );
@@ -105,19 +164,29 @@ function CompanySettingsInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { openSidebar } = useDashboardShell();
+  const { can, loading } = useCompanySession();
   const param = searchParams.get("section");
-  const initial: SettingsSectionId =
-    param && isSettingsSectionId(param) ? param : "company-information";
-  const [section, setSection] = useState<SettingsSectionId>(initial);
-
-  useEffect(() => {
-    if (param && isSettingsSectionId(param) && param !== section) {
-      setSection(param);
-    }
-  }, [param, section]);
+  const fallback: SettingsSectionId = canOpenSettingsSection(
+    "company-information",
+    can,
+  )
+    ? "company-information"
+    : "my-profile";
+  const requested =
+    param && isSettingsSectionId(param) && canOpenSettingsSection(param, can)
+      ? param
+      : null;
+  const [selectedSection, setSelectedSection] = useState<SettingsSectionId>(
+    requested ?? fallback,
+  );
+  const section: SettingsSectionId =
+    requested ??
+    (!loading && !canOpenSettingsSection(selectedSection, can)
+      ? fallback
+      : selectedSection);
 
   function onSectionChange(id: SettingsSectionId) {
-    setSection(id);
+    setSelectedSection(id);
     router.replace(`/company-settings?section=${id}`, { scroll: false });
   }
 

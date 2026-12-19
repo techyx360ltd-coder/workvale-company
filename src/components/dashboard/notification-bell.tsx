@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { io, type Socket } from "socket.io-client";
+import type { Socket } from "socket.io-client";
 import { BellIcon } from "@/components/dashboard/nav-icons";
 import {
   type ApiInAppNotification,
-  getCompanyToken,
   getNotificationsUnreadCount,
   listInAppNotifications,
   markAllInAppNotificationsRead,
   markInAppNotificationRead,
-  REALTIME_BASE,
 } from "@/lib/api";
+import { createRealtimeSocket } from "@/lib/realtime";
 
 function formatRelativeTime(value: string) {
   const date = new Date(value);
@@ -84,13 +83,7 @@ export function NotificationBell() {
   }, [refreshCount]);
 
   useEffect(() => {
-    const token = getCompanyToken();
-    if (!token) return;
-
-    const socket = io(`${REALTIME_BASE}/realtime`, {
-      auth: { token },
-      transports: ["websocket", "polling"],
-    });
+    const socket = createRealtimeSocket();
     socketRef.current = socket;
 
     socket.on("notification.created", (payload: ApiInAppNotification) => {

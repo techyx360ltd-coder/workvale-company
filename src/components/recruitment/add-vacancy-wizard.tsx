@@ -22,7 +22,6 @@ import {
   formFromVacancy,
   initialAddVacancyForm,
   vacancyPublishOptions,
-  vacancyRecruiterOptions,
   type AddVacancyFormState,
 } from "@/lib/add-vacancy-options";
 import {
@@ -100,9 +99,7 @@ export function AddVacancyWizard({ vacancy }: { vacancy?: JobVacancy | null }) {
   );
   const [submitting, setSubmitting] = useState(false);
   const [clients, setClients] = useState<ApiClient[]>([]);
-  const [recruiterNames, setRecruiterNames] = useState<string[]>([
-    ...vacancyRecruiterOptions,
-  ]);
+  const [recruiterNames, setRecruiterNames] = useState<string[]>([]);
 
   useEffect(() => {
     if (!form.clientName || form.clientId || clients.length === 0) return;
@@ -127,7 +124,7 @@ export function AddVacancyWizard({ vacancy }: { vacancy?: JobVacancy | null }) {
         )
         .filter(Boolean);
       const unique = Array.from(
-        new Set([...vacancyRecruiterOptions, ...names, form.recruiter].filter(Boolean)),
+        new Set([...names, form.recruiter].filter(Boolean)),
       );
       setRecruiterNames(unique);
     }

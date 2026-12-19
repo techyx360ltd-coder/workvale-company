@@ -6,6 +6,7 @@ import {
   Dispatch,
   FormEvent,
   SetStateAction,
+  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -33,7 +34,7 @@ import {
   type CourseStatus,
   type CourseType,
 } from "@/lib/demo-training";
-import { demoClients } from "@/lib/demo-clients";
+import { listClients, type ApiClient } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
 function updateField<K extends keyof AddCourseFormState>(
@@ -72,10 +73,25 @@ export function AddCourseWizard() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<AddCourseFormState>(initialAddCourseForm);
   const [submitting, setSubmitting] = useState(false);
+  const [clients, setClients] = useState<ApiClient[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listClients()
+      .then((rows) => {
+        if (!cancelled) setClients(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setClients([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const clientOptions = useMemo(
-    () => demoClients.map((client) => ({ value: client.name, label: client.name })),
-    [],
+    () => clients.map((client) => ({ value: client.name, label: client.name })),
+    [clients],
   );
 
   function validateStep(current: number): string | null {

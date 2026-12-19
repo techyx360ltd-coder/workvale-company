@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { io } from "socket.io-client";
+import { createRealtimeSocket } from "@/lib/realtime";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
@@ -12,12 +12,10 @@ import {
   type ApiConversationInboxItem,
   createDirectConversation,
   getAuthMe,
-  getCompanyToken,
   getConversation,
   listConversations,
   listOrgUsers,
   markConversationRead,
-  REALTIME_BASE,
   sendConversationMessage,
 } from "@/lib/api";
 import {
@@ -205,13 +203,9 @@ export function MessagesPage() {
   }, []);
 
   useEffect(() => {
-    const token = getCompanyToken();
-    if (!token || !currentUserId) return;
+    if (!currentUserId) return;
 
-    const socket = io(`${REALTIME_BASE}/realtime`, {
-      auth: { token },
-      transports: ["websocket", "polling"],
-    });
+    const socket = createRealtimeSocket();
 
     socket.on(
       "chat.message.created",

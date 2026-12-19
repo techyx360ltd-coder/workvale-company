@@ -24,13 +24,6 @@ export const addVacancySteps = [
 
 export const vacancyPublishOptions: VacancyStatus[] = ["Draft", "Open"];
 
-export const vacancyRecruiterOptions = [
-  "Grace Mensah",
-  "Ada Okonkwo",
-  "Yemi Afolabi",
-  "Chinedu Obi",
-] as const;
-
 export type AddVacancyFormState = {
   title: string;
   reference: string;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
-import { COMPANY_REFRESH_KEY, COMPANY_TOKEN_KEY } from "@/lib/api";
+import { logoutRequest } from "@/lib/api";
 import {
   displayName,
   initialsOf,
@@ -42,10 +42,9 @@ export function ProfileMenu() {
     };
   }, []);
 
-  function logout() {
-    window.localStorage.removeItem(COMPANY_TOKEN_KEY);
-    window.localStorage.removeItem(COMPANY_REFRESH_KEY);
+  async function logout() {
     setOpen(false);
+    await logoutRequest();
     router.push("/login");
   }
 

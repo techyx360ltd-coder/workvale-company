@@ -14,9 +14,6 @@ import {
 } from "@/components/settings/settings-ui";
 import {
   businessTypeOptions,
-  defaultCompanyBranding,
-  defaultCompanyInformation,
-  defaultRegionalPreferences,
   dateFormatOptions,
   settingsIndustryOptions,
   timeFormatOptions,
@@ -45,20 +42,14 @@ const kycLockHint =
 
 export function CompanyInformationPanel() {
   const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultCompanyInformation);
-  const [saved, setSaved] = useState(defaultCompanyInformation);
+  const [form, setForm] = useState(() => settings!.information);
+  const [saved, setSaved] = useState(() => settings!.information);
   const kycApproved = settings?.kycApproved ?? false;
   const isNigeria = form.country === "Nigeria";
   const cityOptions = useMemo(
     () => (isNigeria ? citiesForNigeriaState(form.state) : []),
     [isNigeria, form.state],
   );
-
-  useEffect(() => {
-    if (!settings) return;
-    setForm(settings.information);
-    setSaved(settings.information);
-  }, [settings]);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
@@ -216,8 +207,8 @@ export function CompanyBrandingPanel() {
   const { settings, saveSection } = useCompanySettings();
   const { session, applyOrganisationBranding } = useCompanySession();
   const companyName = organisationLabel(session?.organisation ?? null);
-  const [form, setForm] = useState(defaultCompanyBranding);
-  const [saved, setSaved] = useState(defaultCompanyBranding);
+  const [form, setForm] = useState(() => settings!.branding);
+  const [saved, setSaved] = useState(() => settings!.branding);
   const [saving, setSaving] = useState(false);
   const [logoUploading, setLogoUploading] = useState(false);
   const savedRef = useRef(saved);
@@ -292,7 +283,11 @@ export function CompanyBrandingPanel() {
     try {
       await saveSection("branding", next);
       setSaved(next);
-      applyOrganisationBranding(next.primaryColour, next.secondaryColour);
+      applyOrganisationBranding(
+        next.primaryColour,
+        next.secondaryColour,
+        next.logoDataUrl || null,
+      );
       toast.success(successTitle, successDescription);
     } catch (error: unknown) {
       applyBrandTheme(saved.primaryColour, saved.secondaryColour);
@@ -526,14 +521,8 @@ function BrandColourField({
 
 export function RegionalPreferencesPanel() {
   const { settings, saveSection } = useCompanySettings();
-  const [form, setForm] = useState(defaultRegionalPreferences);
-  const [saved, setSaved] = useState(defaultRegionalPreferences);
-
-  useEffect(() => {
-    if (!settings) return;
-    setForm(settings.regional);
-    setSaved(settings.regional);
-  }, [settings]);
+  const [form, setForm] = useState(() => settings!.regional);
+  const [saved, setSaved] = useState(() => settings!.regional);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">

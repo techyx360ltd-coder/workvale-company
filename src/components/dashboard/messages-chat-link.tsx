@@ -3,15 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { io, type Socket } from "socket.io-client";
+import type { Socket } from "socket.io-client";
 import { MessageIcon } from "@/components/dashboard/nav-icons";
 import {
   getAuthMe,
-  getCompanyToken,
   listConversations,
-  REALTIME_BASE,
   type ApiChatMessage,
 } from "@/lib/api";
+import { createRealtimeSocket } from "@/lib/realtime";
 import {
   MESSAGES_UNREAD_SYNC_EVENT,
   notifyMessagesUnreadCount,
@@ -71,13 +70,7 @@ export function MessagesChatLink() {
   }, []);
 
   useEffect(() => {
-    const token = getCompanyToken();
-    if (!token) return;
-
-    const socket = io(`${REALTIME_BASE}/realtime`, {
-      auth: { token },
-      transports: ["websocket", "polling"],
-    });
+    const socket = createRealtimeSocket();
     socketRef.current = socket;
 
     socket.on(

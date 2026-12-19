@@ -21,7 +21,7 @@ const ACCEPTED_TYPES = [
   "text/csv",
 ];
 
-const ACCEPTED_EXTENSIONS = [".xlsx", ".xls", ".csv"];
+const ACCEPTED_EXTENSIONS = [".csv"];
 
 const CATEGORY_OPTIONS: { value: ImportCategory; label: string }[] = [
   { value: "internal", label: "Internal employees" },
@@ -284,7 +284,7 @@ export function ImportEmployeesModal({
     }
     if (!isAcceptedFile(next)) {
       setFile(null);
-      setError("Upload an Excel (.xlsx, .xls) or CSV file.");
+      setError("Upload a CSV (.csv) file. If you have an Excel sheet, save it as CSV first.");
       return;
     }
     if (next.size > 5 * 1024 * 1024) {
@@ -487,7 +487,7 @@ export function ImportEmployeesModal({
           ref={inputRef}
           id={inputId}
           type="file"
-          accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+          accept=".csv,text/csv"
           className="sr-only"
           disabled={!category || submitting}
           onChange={onPickChange}

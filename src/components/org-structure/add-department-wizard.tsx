@@ -25,7 +25,6 @@ import {
   type AddDepartmentFormState,
 } from "@/lib/add-department-options";
 import { createDepartment, listClients, type ApiClient } from "@/lib/api";
-import { demoClients } from "@/lib/demo-clients";
 import { toast } from "@/lib/toast";
 
 function updateField<K extends keyof AddDepartmentFormState>(
@@ -61,31 +60,20 @@ export function AddDepartmentWizard() {
   );
   const [submitting, setSubmitting] = useState(false);
   const [clients, setClients] = useState<ApiClient[]>([]);
-  const [clientsFromApi, setClientsFromApi] = useState(false);
 
-  const clientOptions = useMemo(() => {
-    if (clientsFromApi && clients.length > 0) {
-      return clients.map((client) => ({
+  const clientOptions = useMemo(
+    () =>
+      clients.map((client) => ({
         value: client.id,
         label: client.name,
-      }));
-    }
-    return demoClients.map((client) => ({
-      value: client.id,
-      label: client.name,
-    }));
-  }, [clients, clientsFromApi]);
+      })),
+    [clients],
+  );
 
   useEffect(() => {
     void listClients()
-      .then((rows) => {
-        setClients(rows);
-        setClientsFromApi(true);
-      })
-      .catch(() => {
-        setClients([]);
-        setClientsFromApi(false);
-      });
+      .then((rows) => setClients(rows))
+      .catch(() => setClients([]));
   }, []);
 
   function validateStep(current: number): string | null {
@@ -254,10 +242,10 @@ export function AddDepartmentWizard() {
                         placeholder="Select client company"
                         options={clientOptions}
                       />
-                      {!clientsFromApi ? (
+                      {clientOptions.length === 0 ? (
                         <p className="mt-1.5 text-xs text-muted">
-                          Showing demo clients. Create/select a live client to
-                          save a client-scoped department via the API.
+                          No client companies yet. Add a client first to create
+                          a client-scoped department.
                         </p>
                       ) : null}
                     </div>
