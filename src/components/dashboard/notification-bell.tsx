@@ -189,7 +189,7 @@ export function NotificationBell() {
       {open ? (
         <div
           role="menu"
-          className="absolute top-[calc(100%+8px)] right-0 z-50 w-[min(100vw-2rem,22rem)] overflow-hidden rounded-xl border border-border bg-white shadow-[0_16px_40px_rgba(5,28,61,0.14)]"
+          className="fixed inset-x-4 top-[72px] z-50 overflow-hidden rounded-xl border border-border bg-white shadow-[0_16px_40px_rgba(5,28,61,0.14)] sm:absolute sm:inset-x-auto sm:top-[calc(100%+8px)] sm:right-0 sm:w-[22rem]"
         >
           <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
             <p className="text-sm font-semibold text-navy">Notifications</p>

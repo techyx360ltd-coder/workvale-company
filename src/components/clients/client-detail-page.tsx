@@ -11,6 +11,7 @@ import {
 } from "@/components/clients/client-detail-modals";
 import { Topbar } from "@/components/dashboard/topbar";
 import { DataTable } from "@/components/ui/data-table";
+import { formatMoney } from "@/lib/money";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
@@ -82,6 +83,7 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [confirmStatusToggle, setConfirmStatusToggle] = useState(false);
 
   const refresh = useCallback(async () => {
     const [row, contactRows, contractRows, invoiceData] = await Promise.all([
@@ -151,6 +153,7 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
         nextStatus === "Active" ? "Client reactivated" : "Client deactivated",
         client.name,
       );
+      setConfirmStatusToggle(false);
       await refresh();
     } catch (error) {
       toast.error(
@@ -221,7 +224,6 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                   <p className="mt-1.5 text-sm text-muted">
                     {client.industry} · {client.city}
                   </p>
-                  <p className="mt-1 text-xs text-muted">/{detail.slug}</p>
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -255,7 +257,7 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                 <button
                   type="button"
                   disabled={statusBusy}
-                  onClick={() => void toggleStatus()}
+                  onClick={() => setConfirmStatusToggle(true)}
                   className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
                 >
                   {client.status === "Active" ? "Deactivate" : "Reactivate"}
@@ -281,18 +283,17 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
               />
               <StatCard
                 label="Outstanding"
-                value={`${invoices[0]?.currency || "NGN"} ${invoices
-                  .filter(
-                    (row) =>
-                      row.status === "issued" ||
-                      row.status === "partially_paid" ||
-                      row.status === "overdue",
-                  )
-                  .reduce((sum, row) => sum + row.balanceDue, 0)
-                  .toLocaleString(undefined, {
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 0,
-                  })}`}
+                value={formatMoney(
+                  invoices
+                    .filter(
+                      (row) =>
+                        row.status === "issued" ||
+                        row.status === "partially_paid" ||
+                        row.status === "overdue",
+                    )
+                    .reduce((sum, row) => sum + row.balanceDue, 0),
+                  invoices[0]?.currency || "NGN",
+                )}
                 hint="Open invoice balance"
               />
             </div>
@@ -505,13 +506,7 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                         header: "Balance",
                         className: "font-semibold text-navy",
                         cell: (row) => (
-                          <>
-                            {row.currency}{" "}
-                            {row.balanceDue.toLocaleString(undefined, {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
-                          </>
+                          formatMoney(row.balanceDue, row.currency)
                         ),
                       },
                     ]}
@@ -634,6 +629,30 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
           contact={editingContact}
           onClose={() => setEditingContact(null)}
           onAdded={() => void refresh()}
+        />
+      ) : null}
+      {confirmStatusToggle && client ? (
+        <ConfirmDialog
+          title={
+            client.status === "Active"
+              ? "Deactivate client?"
+              : "Reactivate client?"
+          }
+          description={
+            client.status === "Active"
+              ? `${client.name} will be marked inactive. You can reactivate them later.`
+              : `${client.name} will be marked active again.`
+          }
+          confirmLabel={
+            client.status === "Active" ? "Deactivate" : "Reactivate"
+          }
+          tone={client.status === "Active" ? "danger" : "primary"}
+          busy={statusBusy}
+          busyLabel={
+            client.status === "Active" ? "Deactivating…" : "Reactivating…"
+          }
+          onCancel={() => setConfirmStatusToggle(false)}
+          onConfirm={() => void toggleStatus()}
         />
       ) : null}
       {removingContact && client ? (

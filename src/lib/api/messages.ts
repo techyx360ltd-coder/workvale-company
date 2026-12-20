@@ -43,6 +43,7 @@ export type ApiConversationInboxItem = {
 };
 
 export type ApiConversationDetail = ApiConversationInboxItem & {
+  participantReadAt?: Record<string, string | null>;
   messages: ApiChatMessage[];
 };
 
@@ -96,6 +97,20 @@ export async function markConversationRead(conversationId: string) {
     `/conversations/${conversationId}/read`,
     { method: "POST" },
     "Unable to mark conversation read.",
+  );
+}
+
+export async function sendConversationTyping(
+  conversationId: string,
+  isTyping: boolean,
+) {
+  return apiFetch<{ ok: boolean }>(
+    `/conversations/${conversationId}/typing`,
+    {
+      method: "POST",
+      body: JSON.stringify({ isTyping }),
+    },
+    "Unable to send typing status.",
   );
 }
 

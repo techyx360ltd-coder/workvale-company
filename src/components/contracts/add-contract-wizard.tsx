@@ -31,6 +31,7 @@ import {
   type AddContractFormState,
 } from "@/lib/add-contract-options";
 import { createContract, listClients, type ApiClient } from "@/lib/api";
+import { formatMoney } from "@/lib/money";
 import { toast } from "@/lib/toast";
 
 function updateField<K extends keyof AddContractFormState>(
@@ -461,7 +462,7 @@ export function AddContractWizard() {
                         label="Service fee"
                         value={
                           form.serviceFee
-                            ? `${form.billingCurrency} ${form.serviceFee}`
+                            ? formatMoney(form.serviceFee, form.billingCurrency)
                             : ""
                         }
                       />

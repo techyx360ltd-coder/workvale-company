@@ -241,6 +241,7 @@ export type AuthMeResponse = {
   country?: string | null;
   postalCode?: string | null;
   signatureUrl?: string | null;
+  avatarUrl?: string | null;
   organisationId: string | null;
   isPlatformUser: boolean;
   roles: string[];
@@ -366,6 +367,7 @@ export type UpdateAuthProfileInput = {
   country?: string | null;
   postalCode?: string | null;
   signatureUrl?: string | null;
+  avatarUrl?: string | null;
 };
 
 export type ApiOrgUser = {
@@ -373,6 +375,9 @@ export type ApiOrgUser = {
   email: string;
   firstName: string | null;
   lastName: string | null;
+  avatarUrl?: string | null;
+  roleName?: string | null;
+  presence?: "online" | "away" | "offline";
   status: string;
   organisationId: string | null;
   isPlatformUser: boolean;

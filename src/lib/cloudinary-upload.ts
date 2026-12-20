@@ -105,3 +105,17 @@ export async function uploadUserSignature(file: File) {
   assertSignatureFile(file);
   return uploadToCloudinary(file, "image");
 }
+
+export function assertAvatarFile(file: File) {
+  if (!SIGNATURE_MIME.has(file.type.toLowerCase())) {
+    throw new Error("Use a PNG, JPEG, or WebP image for your profile picture.");
+  }
+  if (file.size > SIGNATURE_MAX_BYTES) {
+    throw new Error("Profile picture must be 2MB or smaller.");
+  }
+}
+
+export async function uploadUserAvatar(file: File) {
+  assertAvatarFile(file);
+  return uploadToCloudinary(file, "image");
+}

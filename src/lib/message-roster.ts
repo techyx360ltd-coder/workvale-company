@@ -2,14 +2,18 @@ import type { ApiOrgUser } from "@/lib/api";
 
 export type StaffMemberStatus = "Active" | "Invited" | "Suspended";
 
+export type StaffPresence = "online" | "away" | "offline";
+
 export type CompanyStaffMember = {
   id: string;
   name: string;
   email: string;
   roleName: string;
   status: StaffMemberStatus;
+  presence: StaffPresence;
   initials: string;
   accent: string;
+  avatarUrl?: string | null;
 };
 
 const ACCENTS = [
@@ -50,10 +54,12 @@ export function mapApiUserToStaff(user: ApiOrgUser): CompanyStaffMember {
     id: user.id,
     name,
     email: user.email,
-    roleName: "Team member",
+    roleName: user.roleName || "Team member",
     status,
+    presence: user.presence ?? "offline",
     initials: initialsForName(name),
     accent: accentForId(user.id),
+    avatarUrl: user.avatarUrl ?? null,
   };
 }
 

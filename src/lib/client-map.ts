@@ -5,6 +5,7 @@ import type {
   ApiContract,
   ApiContractStatus,
 } from "@/lib/api";
+import { formatMoney } from "@/lib/money";
 import { accentForId } from "@/lib/performance-map";
 import type {
   ClientRecord,
@@ -98,7 +99,7 @@ export function mapClientContract(row: ApiContract): ClientContractView {
   const currency = row.billingCurrency?.trim() || "NGN";
   const fee =
     row.serviceFee != null && String(row.serviceFee).trim() !== ""
-      ? `${currency} ${Number(row.serviceFee).toLocaleString()}`
+      ? formatMoney(row.serviceFee, currency)
       : "—";
   return {
     id: row.id,
