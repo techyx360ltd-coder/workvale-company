@@ -119,3 +119,22 @@ export async function uploadUserAvatar(file: File) {
   assertAvatarFile(file);
   return uploadToCloudinary(file, "image");
 }
+
+const CHAT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+export async function uploadChatAttachment(file: File) {
+  if (file.size > CHAT_ATTACHMENT_MAX_BYTES) {
+    throw new Error("Attachments must be 10MB or smaller.");
+  }
+  const isImage = file.type.toLowerCase().startsWith("image/");
+  const uploaded = await uploadToCloudinary(
+    file,
+    isImage ? "image" : "document",
+  );
+  return {
+    url: uploaded.url,
+    name: file.name,
+    mimeType: file.type || "application/octet-stream",
+    bytes: uploaded.bytes,
+  };
+}

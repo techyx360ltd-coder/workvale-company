@@ -10,9 +10,9 @@ import {
 } from "react";
 import {
   getAuthMe,
-  getOrganisation,
+  getMyOrganisation,
   getOrganisationEntitlements,
-  type ApiCompanyOrganisation,
+  type ApiOrganisationBranding,
   type ApiOrganisationEntitlement,
   type AuthMeResponse,
 } from "@/lib/api";
@@ -73,11 +73,16 @@ export function CompanySessionProvider({ children }: { children: ReactNode }) {
     async function load() {
       try {
         const user = await getAuthMe();
-        let organisation: ApiCompanyOrganisation | null = null;
+        let organisation: ApiOrganisationBranding | null = null;
         let entitlement: ApiOrganisationEntitlement | null = null;
         if (user.organisationId) {
           const [orgResult, entitlementResult] = await Promise.all([
-            getOrganisation(user.organisationId).catch(() => null),
+            // Uses the permission-free /organisations/me so invited staff get
+            // the same company identity as the owner.
+            getMyOrganisation().catch((error: unknown) => {
+              console.error("Unable to load company branding", error);
+              return null;
+            }),
             getOrganisationEntitlements().catch(() => null),
           ]);
           organisation = orgResult;

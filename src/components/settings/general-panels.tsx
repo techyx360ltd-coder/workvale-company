@@ -332,32 +332,34 @@ export function CompanyBrandingPanel() {
         <div className="grid gap-4 md:grid-cols-2">
           <div className="md:col-span-2">
             <p className="mb-1.5 text-sm font-semibold text-navy">Company Logo</p>
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border bg-surface/50 px-4 py-4">
-              <div
-                className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl text-xs font-bold text-white"
-                style={{ backgroundColor: form.primaryColour }}
-              >
-                {form.logoDataUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={form.logoDataUrl}
-                    alt=""
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  "Logo"
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-navy">
-                  {form.logoName || "No logo uploaded yet"}
-                </p>
-                <p className="text-xs text-muted">
-                  PNG, JPEG, or WebP · square recommended · max 5MB
-                </p>
+            <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-surface/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div
+                  className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xs font-bold text-white"
+                  style={{ backgroundColor: form.primaryColour }}
+                >
+                  {form.logoDataUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={form.logoDataUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    "Logo"
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-navy">
+                    {form.logoName || "No logo uploaded yet"}
+                  </p>
+                  <p className="text-xs text-muted">
+                    PNG, JPEG, or WebP · square recommended · max 5MB
+                  </p>
+                </div>
               </div>
               <label
-                className={`rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface ${
+                className={`w-full rounded-xl border border-border bg-white px-4 py-2.5 text-center text-sm font-semibold text-navy hover:bg-surface sm:w-auto sm:shrink-0 ${
                   logoUploading || saving
                     ? "pointer-events-none opacity-60"
                     : "cursor-pointer"
@@ -411,39 +413,6 @@ export function CompanyBrandingPanel() {
                 setForm((prev) => ({ ...prev, welcomeMessage: v }))
               }
             />
-          </div>
-        </div>
-        <div
-          className="rounded-2xl border border-border p-5"
-          style={{
-            background: `linear-gradient(135deg, ${form.primaryColour}22, ${form.secondaryColour}18)`,
-          }}
-        >
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-            Branding preview
-          </p>
-          <p className="mt-2 text-xl font-semibold text-navy">
-            {form.displayName || "Workspace name"}
-          </p>
-          <p className="mt-1 max-w-xl text-sm text-muted">
-            {form.welcomeMessage}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <span className="rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
-              Soft highlight
-            </span>
-            <button
-              type="button"
-              className="rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              Primary button
-            </button>
-            <button
-              type="button"
-              className="rounded-xl bg-primary-hover px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              Hover state
-            </button>
           </div>
         </div>
       </SettingsPanelBody>

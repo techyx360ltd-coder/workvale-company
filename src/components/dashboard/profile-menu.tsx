@@ -18,6 +18,7 @@ export function ProfileMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
   const name = session ? displayName(session.user) : "User";
   const initials = initialsOf(name);
+  const avatarUrl = session?.user.avatarUrl ?? null;
   const role = roleLabel(session?.user.roles);
   const email = session?.user.email ?? "";
 
@@ -58,8 +59,17 @@ export function ProfileMenu() {
         aria-expanded={open}
         aria-haspopup="menu"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-navy text-[11px] font-bold text-white">
-          {initials}
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy text-[11px] font-bold text-white">
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- external Cloudinary URL
+            <img
+              src={avatarUrl}
+              alt={name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            initials
+          )}
         </span>
         <span className="hidden text-left sm:block">
           <span className="block text-xs font-semibold text-navy">
@@ -72,7 +82,7 @@ export function ProfileMenu() {
       {open ? (
         <div
           role="menu"
-          className="absolute top-[calc(100%+8px)] right-0 z-50 w-52 overflow-hidden rounded-xl border border-border bg-white py-1.5 shadow-[0_16px_40px_rgba(5,28,61,0.14)]"
+          className="fixed top-16 right-4 z-50 w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-white py-1.5 shadow-[0_16px_40px_rgba(5,28,61,0.14)] sm:absolute sm:top-[calc(100%+8px)] sm:right-0"
         >
           <div className="border-b border-border px-3 py-2">
             <p className="text-xs font-semibold text-navy">{name}</p>

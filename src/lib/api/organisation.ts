@@ -19,6 +19,24 @@ export type ApiCompanyOrganisation = {
   employeesManaged: number;
 };
 
+/** Display-only identity of the signed-in user's own company (any member). */
+export type ApiOrganisationBranding = {
+  id: string;
+  name: string;
+  workspaceName: string | null;
+  logoUrl: string | null;
+  primaryColour: string | null;
+  secondaryColour: string | null;
+};
+
+export async function getMyOrganisation() {
+  return apiFetch<ApiOrganisationBranding>(
+    "/organisations/me",
+    { method: "GET" },
+    "Unable to load company details.",
+  );
+}
+
 export async function getOrganisation(id: string) {
   return apiFetch<ApiCompanyOrganisation>(
     `/organisations/${id}`,

@@ -823,7 +823,7 @@ export function HelpSupportPage() {
           />
           <form
             onSubmit={submitTicket}
-            className="relative w-full max-w-lg rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale"
+            className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-white p-5 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

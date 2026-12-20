@@ -42,7 +42,7 @@ import { toast } from "@/lib/toast";
 type RolesPageTab = "roles" | "staff";
 type ComposeState =
   | null
-  | { kind: "create-role" }
+  | { kind: "create-role"; baseRoleId?: string }
   | { kind: "invite" }
   | { kind: "change-role"; member: ApiCompanyStaff };
 
@@ -922,10 +922,24 @@ function RolesPermissionsContent() {
                 </span>
               </div>
               {!editable ? (
-                <p className="mt-3 text-xs text-muted">
-                  System roles are seeded defaults and cannot be edited. Create a
-                  custom role when you need a tailored permission set.
-                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <p className="text-xs text-muted">
+                    System roles are shared defaults for every company, so they
+                    cannot be edited directly.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCompose({
+                        kind: "create-role",
+                        baseRoleId: selectedRole.id,
+                      })
+                    }
+                    className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface"
+                  >
+                    Duplicate as custom role
+                  </button>
+                </div>
               ) : null}
             </div>
 
@@ -1035,6 +1049,7 @@ function RolesPermissionsContent() {
       {compose?.kind === "create-role" ? (
         <CreateRoleModal
           roles={roles}
+          initialBaseId={compose.baseRoleId}
           onClose={() => setCompose(null)}
           onCreated={async (role) => {
             setCompose(null);
@@ -1088,16 +1103,18 @@ function fieldClass() {
 
 function CreateRoleModal({
   roles,
+  initialBaseId,
   onClose,
   onCreated,
 }: {
   roles: ApiCompanyRole[];
+  initialBaseId?: string;
   onClose: () => void;
   onCreated: (role: ApiCompanyRole) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [baseId, setBaseId] = useState(roles[0]?.id ?? "");
+  const [baseId, setBaseId] = useState(initialBaseId ?? roles[0]?.id ?? "");
   const [saving, setSaving] = useState(false);
   const base = roles.find((role) => role.id === baseId);
 

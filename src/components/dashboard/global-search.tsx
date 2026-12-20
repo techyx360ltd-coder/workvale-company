@@ -98,8 +98,10 @@ export function GlobalSearch() {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [employees, setEmployees] = useState<GlobalSearchHit[]>([]);
@@ -137,6 +139,7 @@ export function GlobalSearch() {
 
   const close = useCallback(() => {
     setOpen(false);
+    setMobileOpen(false);
     setActiveIndex(0);
   }, []);
 
@@ -242,6 +245,12 @@ export function GlobalSearch() {
     }
   }
 
+  useEffect(() => {
+    if (mobileOpen) {
+      mobileInputRef.current?.focus();
+    }
+  }, [mobileOpen]);
+
   const showPanel = open && query.trim().length >= 1;
   const showApiEmpty =
     query.trim().length >= 2 &&
@@ -254,9 +263,98 @@ export function GlobalSearch() {
 
   let flatIndex = -1;
 
+  const resultsContent = (
+    <>
+      {query.trim().length < 2 ? (
+        <p className="px-4 py-3 text-sm text-muted">
+          Type at least 2 characters to search people, clients, and pages.
+        </p>
+      ) : null}
+
+      {loading ? (
+        <p className="px-4 py-3 text-sm text-muted">Searching…</p>
+      ) : null}
+
+      {error ? (
+        <p className="px-4 py-3 text-sm text-danger">{error}</p>
+      ) : null}
+
+      {showApiEmpty ? (
+        <p className="px-4 py-3 text-sm text-muted">
+          No matches for “{query.trim()}”.
+        </p>
+      ) : null}
+
+      <div className="max-h-80 overflow-y-auto py-1">
+        {grouped.map((group) => (
+          <div key={group.key} className="py-1">
+            <p className="px-4 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+              {group.label}
+            </p>
+            <ul>
+              {group.items.map((item) => {
+                flatIndex += 1;
+                const index = flatIndex;
+                const active = index === activeIndex;
+                return (
+                  <li
+                    key={`${item.type}-${item.id}`}
+                    role="option"
+                    aria-selected={active}
+                  >
+                    <button
+                      type="button"
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => goTo(item.href)}
+                      className={`flex w-full items-start gap-3 px-4 py-2.5 text-left transition ${
+                        active ? "bg-primary-soft" : "hover:bg-surface"
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                          active
+                            ? "bg-white text-primary"
+                            : "bg-surface text-muted"
+                        }`}
+                      >
+                        {typeLabel(item.type)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-navy">
+                          {item.title}
+                        </span>
+                        {item.subtitle ? (
+                          <span className="block truncate text-xs text-muted">
+                            {item.subtitle}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+
   return (
-    <div ref={rootRef} className="relative w-full min-w-[220px] max-w-md flex-1">
-      <label className="relative block">
+    <div ref={rootRef} className="relative sm:w-full sm:min-w-[220px] sm:max-w-md sm:flex-1">
+      <button
+        type="button"
+        onClick={() => {
+          setMobileOpen(true);
+          setOpen(true);
+        }}
+        className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-navy transition hover:bg-surface sm:hidden"
+        aria-label="Search"
+      >
+        <SearchIcon className="h-4 w-4" />
+      </button>
+
+      <label className="relative hidden sm:block">
         <span className="sr-only">Global search</span>
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
         <input
@@ -285,75 +383,54 @@ export function GlobalSearch() {
         <div
           id={listId}
           role="listbox"
-          className="absolute top-[calc(100%+8px)] right-0 left-0 z-50 overflow-hidden rounded-2xl border border-border bg-white shadow-[0_16px_40px_rgba(5,28,61,0.14)]"
+          className="absolute top-[calc(100%+8px)] right-0 left-0 z-50 hidden overflow-hidden rounded-2xl border border-border bg-white shadow-[0_16px_40px_rgba(5,28,61,0.14)] sm:block"
         >
-          {query.trim().length < 2 ? (
-            <p className="px-4 py-3 text-sm text-muted">
-              Type at least 2 characters to search people, clients, and pages.
-            </p>
-          ) : null}
+          {resultsContent}
+        </div>
+      ) : null}
 
-          {loading ? (
-            <p className="px-4 py-3 text-sm text-muted">Searching…</p>
-          ) : null}
-
-          {error ? (
-            <p className="px-4 py-3 text-sm text-danger">{error}</p>
-          ) : null}
-
-          {showApiEmpty ? (
-            <p className="px-4 py-3 text-sm text-muted">
-              No matches for “{query.trim()}”.
-            </p>
-          ) : null}
-
-          <div className="max-h-80 overflow-y-auto py-1">
-            {grouped.map((group) => (
-              <div key={group.key} className="py-1">
-                <p className="px-4 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
-                  {group.label}
-                </p>
-                <ul>
-                  {group.items.map((item) => {
-                    flatIndex += 1;
-                    const index = flatIndex;
-                    const active = index === activeIndex;
-                    return (
-                      <li key={`${item.type}-${item.id}`} role="option" aria-selected={active}>
-                        <button
-                          type="button"
-                          onMouseEnter={() => setActiveIndex(index)}
-                          onClick={() => goTo(item.href)}
-                          className={`flex w-full items-start gap-3 px-4 py-2.5 text-left transition ${
-                            active ? "bg-primary-soft" : "hover:bg-surface"
-                          }`}
-                        >
-                          <span
-                            className={`mt-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                              active
-                                ? "bg-white text-primary"
-                                : "bg-surface text-muted"
-                            }`}
-                          >
-                            {typeLabel(item.type)}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold text-navy">
-                              {item.title}
-                            </span>
-                            {item.subtitle ? (
-                              <span className="block truncate text-xs text-muted">
-                                {item.subtitle}
-                              </span>
-                            ) : null}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+      {mobileOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search"
+          className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:hidden"
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-navy/40 animate-fade-in"
+            aria-label="Close search"
+            onClick={close}
+          />
+          <div className="relative flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
+            <div className="flex items-center gap-2 border-b border-border p-3">
+              <div className="relative flex-1">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                <input
+                  ref={mobileInputRef}
+                  type="search"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setOpen(true);
+                  }}
+                  onKeyDown={onInputKeyDown}
+                  placeholder="Search employees, clients, payroll…"
+                  aria-label="Global search"
+                  className="h-10 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+                />
               </div>
-            ))}
+              <button
+                type="button"
+                onClick={close}
+                className="shrink-0 rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-navy hover:bg-surface"
+              >
+                Close
+              </button>
+            </div>
+            <div role="listbox" className="min-h-0 flex-1 overflow-y-auto">
+              {resultsContent}
+            </div>
           </div>
         </div>
       ) : null}

@@ -1,6 +1,6 @@
 import type {
   AuthMeResponse,
-  ApiCompanyOrganisation,
+  ApiOrganisationBranding,
   ApiOrganisationEntitlement,
 } from "@/lib/api";
 
@@ -48,15 +48,15 @@ export function roleLabel(roles: string[] | undefined) {
 
 export type CompanySession = {
   user: AuthMeResponse;
-  organisation: ApiCompanyOrganisation | null;
+  organisation: ApiOrganisationBranding | null;
   entitlement: ApiOrganisationEntitlement | null;
 };
 
-export function organisationLabel(organisation: ApiCompanyOrganisation | null) {
+export function organisationLabel(organisation: ApiOrganisationBranding | null) {
   return organisation?.name ?? "Your company";
 }
 
-export function workspaceLabel(organisation: ApiCompanyOrganisation | null) {
+export function workspaceLabel(organisation: ApiOrganisationBranding | null) {
   return (
     organisation?.workspaceName?.trim() ||
     (organisation?.name ? `${organisation.name} workspace` : "Workspace")

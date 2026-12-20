@@ -70,8 +70,8 @@ export function Topbar({ breadcrumb, onOpenSidebar }: TopbarProps) {
           </nav>
         </div>
 
-        <div className="flex flex-1 items-center justify-end gap-3">
-          <div className="order-last w-full min-w-[220px] max-w-md flex-1 basis-full sm:order-none sm:basis-auto lg:max-w-sm">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:gap-3">
+          <div className="sm:min-w-[220px] sm:max-w-md sm:flex-1 lg:max-w-sm">
             <GlobalSearch />
           </div>
 

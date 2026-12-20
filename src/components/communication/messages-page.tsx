@@ -9,12 +9,19 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { Modal } from "@/components/ui/modal";
 import {
+  type ApiChatAttachment,
   type ApiChatMessage,
   type ApiClient,
   type ApiConversationDetail,
   type ApiConversationInboxItem,
   type ApiEmployeeListItem,
+  addGroupMembers,
   createDirectConversation,
+  createGroupConversation,
+  deleteConversationMessage,
+  removeGroupMember,
+  updateGroupConversation,
+  editConversationMessage,
   getAuthMe,
   getConversation,
   listClients,
@@ -22,9 +29,12 @@ import {
   listEmployees,
   listOrgUsers,
   markConversationRead,
+  pinConversationMessage,
   sendConversationMessage,
   sendConversationTyping,
+  toggleConversationReaction,
 } from "@/lib/api";
+import { uploadChatAttachment } from "@/lib/cloudinary-upload";
 import {
   mapApiUserToStaff,
   messageInboxFilters,
@@ -32,6 +42,11 @@ import {
   type MessageInboxFilter,
 } from "@/lib/message-roster";
 import { notifyMessagesUnreadCount } from "@/lib/messages-unread-events";
+import {
+  isMessageSoundEnabled,
+  playMessageTone,
+  setMessageSoundEnabled,
+} from "@/lib/message-sound";
 import { toast } from "@/lib/toast";
 
 type MentionKind = "user" | "employee" | "client";
@@ -127,6 +142,14 @@ function renderMessageBody(
       </span>
     );
   });
+}
+
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "🙏", "🎉"] as const;
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function DoubleTickIcon({ className }: { className?: string }) {
@@ -249,12 +272,47 @@ export function MessagesPage() {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [composeOpen, setComposeOpen] = useState(false);
+  const [composeMode, setComposeMode] = useState<"direct" | "group">("direct");
   const [composeQuery, setComposeQuery] = useState("");
+  const [groupTitle, setGroupTitle] = useState("");
+  const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editingBody, setEditingBody] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<ApiChatMessage | null>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    ApiChatAttachment[]
+  >([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [reactionPickerMessageId, setReactionPickerMessageId] = useState<
+    string | null
+  >(null);
+  const [threadSearchOpen, setThreadSearchOpen] = useState(false);
+  const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const [threadSearchIndex, setThreadSearchIndex] = useState(0);
+  const [unreadCutoffMs, setUnreadCutoffMs] = useState<number | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const selectedIdRef = useRef<string>("");
+  const [manageOpen, setManageOpen] = useState(false);
+  const [manageTitle, setManageTitle] = useState("");
+  const [manageAddIds, setManageAddIds] = useState<string[]>([]);
+  const [manageAddQuery, setManageAddQuery] = useState("");
+  const [savingManage, setSavingManage] = useState(false);
+
+  useEffect(() => {
+    setSoundOn(isMessageSoundEnabled());
+  }, []);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   const selected = selectedDetail;
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   const unreadTotal = useMemo(
     () => conversations.reduce((sum, item) => sum + item.unreadCount, 0),
@@ -288,6 +346,21 @@ export function MessagesPage() {
         (member.status === "Active" || member.status === "Invited"),
     );
   }, [staffById, currentUserId]);
+
+  const manageAddCandidates = useMemo(() => {
+    if (!selectedDetail) return [];
+    const inGroup = new Set(selectedDetail.participantUserIds);
+    const q = manageAddQuery.trim().toLowerCase();
+    return messageableMembers.filter((member) => {
+      if (inGroup.has(member.id) || member.status !== "Active") return false;
+      if (!q) return true;
+      return (
+        member.name.toLowerCase().includes(q) ||
+        member.email.toLowerCase().includes(q) ||
+        member.roleName.toLowerCase().includes(q)
+      );
+    });
+  }, [selectedDetail, manageAddQuery, messageableMembers]);
 
   const composeCandidates = useMemo(() => {
     const q = composeQuery.trim().toLowerCase();
@@ -368,6 +441,7 @@ export function MessagesPage() {
       "chat.message.created",
       (payload: { conversationId: string; message: ApiChatMessage }) => {
         if (payload.message.senderId !== currentUserId) {
+          playMessageTone("received");
           setTypingByConversation((prev) => {
             const conv = prev[payload.conversationId];
             if (!conv || !(payload.message.senderId in conv)) return prev;
@@ -407,6 +481,48 @@ export function MessagesPage() {
             lastMessage: payload.message.body,
             lastMessageAt: payload.message.sentAtLabel,
             messages: [...prev.messages, payload.message],
+          };
+        });
+      },
+    );
+
+    socket.on(
+      "chat.conversation.removed",
+      (payload: { conversationId: string }) => {
+        setConversations((prev) =>
+          prev.filter((item) => item.id !== payload.conversationId),
+        );
+        if (selectedIdRef.current === payload.conversationId) {
+          selectedIdRef.current = "";
+          setSelectedId("");
+          setSelectedDetail(null);
+          setManageOpen(false);
+        }
+      },
+    );
+
+    socket.on(
+      "chat.conversation.updated",
+      (payload: { conversationId: string }) => {
+        void refreshInbox().catch(() => {});
+        if (selectedIdRef.current === payload.conversationId) {
+          void getConversation(payload.conversationId)
+            .then((detail) => setSelectedDetail(detail))
+            .catch(() => {});
+        }
+      },
+    );
+
+    socket.on(
+      "chat.message.updated",
+      (payload: { conversationId: string; message: ApiChatMessage }) => {
+        setSelectedDetail((prev) => {
+          if (!prev || prev.id !== payload.conversationId) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((row) =>
+              row.id === payload.message.id ? payload.message : row,
+            ),
           };
         });
       },
@@ -489,6 +605,9 @@ export function MessagesPage() {
 
   async function openConversation(id: string, actorId = currentUserId) {
     setSelectedId(id);
+    setThreadSearchOpen(false);
+    setThreadSearchQuery("");
+    setThreadSearchIndex(0);
     setConversations((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, unreadCount: 0 } : item,
@@ -496,6 +615,13 @@ export function MessagesPage() {
     );
     try {
       const detail = await getConversation(id);
+      const prevReadAt = actorId ? detail.participantReadAt?.[actorId] : null;
+      const prevReadMs = prevReadAt ? new Date(prevReadAt).getTime() : 0;
+      setUnreadCutoffMs(
+        detail.unreadCount > 0 && Number.isFinite(prevReadMs)
+          ? prevReadMs
+          : null,
+      );
       setSelectedDetail(detail);
       await markConversationRead(id);
     } catch (error) {
@@ -623,9 +749,252 @@ export function MessagesPage() {
     }
   }
 
+  function openGroupManage() {
+    if (!selected) return;
+    setManageTitle(selected.title);
+    setManageAddIds([]);
+    setManageAddQuery("");
+    setManageOpen(true);
+  }
+
+  async function saveGroupName() {
+    if (!selected || savingManage) return;
+    const next = manageTitle.trim();
+    if (!next || next === selected.title) return;
+    setSavingManage(true);
+    try {
+      const detail = await updateGroupConversation(selected.id, { title: next });
+      setSelectedDetail(detail);
+      void refreshInbox().catch(() => {});
+      toast.success("Group renamed", `Now called "${detail.title}".`);
+    } catch (error) {
+      toast.error(
+        "Unable to rename group",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSavingManage(false);
+    }
+  }
+
+  async function addSelectedMembers() {
+    if (!selected || savingManage || manageAddIds.length === 0) return;
+    setSavingManage(true);
+    try {
+      const detail = await addGroupMembers(selected.id, manageAddIds);
+      setSelectedDetail(detail);
+      setManageAddIds([]);
+      setManageAddQuery("");
+      void refreshInbox().catch(() => {});
+      toast.success("Members added");
+    } catch (error) {
+      toast.error(
+        "Unable to add members",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSavingManage(false);
+    }
+  }
+
+  async function removeMemberFromGroup(userId: string) {
+    if (!selected || savingManage) return;
+    const name = staffById.get(userId)?.name ?? "this member";
+    setSavingManage(true);
+    try {
+      const result = await removeGroupMember(selected.id, userId);
+      if ("participantUserIds" in result) {
+        setSelectedDetail(result);
+      }
+      void refreshInbox().catch(() => {});
+      toast.success("Member removed", `${name} was removed from the group.`);
+    } catch (error) {
+      toast.error(
+        "Unable to remove member",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSavingManage(false);
+    }
+  }
+
+  async function leaveGroup() {
+    if (!selected || !currentUserId || savingManage) return;
+    if (!window.confirm(`Leave "${selected.title}"?`)) return;
+    setSavingManage(true);
+    try {
+      await removeGroupMember(selected.id, currentUserId);
+      selectedIdRef.current = "";
+      setSelectedId("");
+      setSelectedDetail(null);
+      setManageOpen(false);
+      setConversations((prev) => prev.filter((item) => item.id !== selected.id));
+      toast.success("You left the group");
+    } catch (error) {
+      toast.error(
+        "Unable to leave group",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSavingManage(false);
+    }
+  }
+
+  async function handleSaveEdit(messageId: string) {
+    if (!selected || savingEdit) return;
+    const next = editingBody.trim();
+    if (!next) {
+      toast.error("Empty message", "Message text cannot be empty.");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const updated = await editConversationMessage(selected.id, messageId, next);
+      setSelectedDetail((prev) =>
+        prev && prev.id === selected.id
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === updated.id ? updated : m,
+              ),
+            }
+          : prev,
+      );
+      setEditingMessageId(null);
+      setEditingBody("");
+    } catch (error) {
+      toast.error(
+        "Unable to edit message",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteMessage(messageId: string) {
+    if (!selected) return;
+    try {
+      const updated = await deleteConversationMessage(selected.id, messageId);
+      setSelectedDetail((prev) =>
+        prev && prev.id === selected.id
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === updated.id ? updated : m,
+              ),
+            }
+          : prev,
+      );
+      if (editingMessageId === messageId) {
+        setEditingMessageId(null);
+        setEditingBody("");
+      }
+    } catch (error) {
+      toast.error(
+        "Unable to delete message",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  async function handleTogglePin(message: ApiChatMessage) {
+    if (!selected) return;
+    try {
+      const updated = await pinConversationMessage(
+        selected.id,
+        message.id,
+        !message.pinnedAt,
+      );
+      setSelectedDetail((prev) =>
+        prev && prev.id === selected.id
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === updated.id ? updated : m,
+              ),
+            }
+          : prev,
+      );
+      toast.success(
+        updated.pinnedAt ? "Message pinned" : "Message unpinned",
+        updated.pinnedAt
+          ? "Pinned to the top of this conversation."
+          : "Removed from pinned messages.",
+      );
+    } catch (error) {
+      toast.error(
+        "Unable to update pin",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  function startHoldReaction(messageId: string) {
+    cancelHoldReaction();
+    holdTimerRef.current = window.setTimeout(() => {
+      setReactionPickerMessageId(messageId);
+      holdTimerRef.current = null;
+    }, 350);
+  }
+
+  function cancelHoldReaction() {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  }
+
+  async function handleToggleReaction(messageId: string, emoji: string) {
+    if (!selected) return;
+    setReactionPickerMessageId(null);
+    try {
+      const updated = await toggleConversationReaction(
+        selected.id,
+        messageId,
+        emoji,
+      );
+      setSelectedDetail((prev) =>
+        prev && prev.id === selected.id
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === updated.id ? updated : m,
+              ),
+            }
+          : prev,
+      );
+    } catch (error) {
+      toast.error(
+        "Unable to react",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  }
+
+  async function handleAttachmentSelected(file: File | undefined) {
+    if (!file) return;
+    if (pendingAttachments.length >= 5) {
+      toast.error("Attachment limit", "You can attach up to 5 files per message.");
+      return;
+    }
+    setUploadingAttachment(true);
+    try {
+      const uploaded = await uploadChatAttachment(file);
+      setPendingAttachments((prev) => [...prev, uploaded]);
+    } catch (error) {
+      toast.error(
+        "Upload failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setUploadingAttachment(false);
+    }
+  }
+
   async function sendMessage() {
     const body = draft.trim();
-    if (!body || !selected || sending) return;
+    if ((!body && pendingAttachments.length === 0) || !selected || sending) return;
     if (idleTypingTimerRef.current) {
       window.clearTimeout(idleTypingTimerRef.current);
       idleTypingTimerRef.current = null;
@@ -637,8 +1006,13 @@ export function MessagesPage() {
 
     setSending(true);
     try {
-      const detail = await sendConversationMessage(selected.id, body);
+      const detail = await sendConversationMessage(selected.id, body, {
+        replyToMessageId: replyingTo?.id,
+        attachments:
+          pendingAttachments.length > 0 ? pendingAttachments : undefined,
+      });
       setSelectedDetail(detail);
+      playMessageTone("sent");
       setConversations((prev) =>
         prev.map((item) =>
           item.id === detail.id
@@ -655,6 +1029,8 @@ export function MessagesPage() {
         ),
       );
       setDraft("");
+      setReplyingTo(null);
+      setPendingAttachments([]);
     } catch (error) {
       toast.error(
         "Unable to send message",
@@ -662,6 +1038,62 @@ export function MessagesPage() {
       );
     } finally {
       setSending(false);
+    }
+  }
+
+  function resetComposeModal() {
+    setComposeOpen(false);
+    setComposeMode("direct");
+    setComposeQuery("");
+    setGroupTitle("");
+    setGroupMemberIds([]);
+  }
+
+  function toggleGroupMember(memberId: string) {
+    setGroupMemberIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId],
+    );
+  }
+
+  async function createGroupChat() {
+    const title = groupTitle.trim();
+    if (!title) {
+      toast.error("Group name required", "Enter a name for the group chat.");
+      return;
+    }
+    if (groupMemberIds.length === 0) {
+      toast.error(
+        "Select members",
+        "Choose at least one active company member to add to the group.",
+      );
+      return;
+    }
+    setCreatingGroup(true);
+    try {
+      const detail = await createGroupConversation(title, groupMemberIds);
+      const inboxItem: ApiConversationInboxItem = {
+        id: detail.id,
+        kind: detail.kind,
+        title: detail.title,
+        participantUserIds: detail.participantUserIds,
+        lastMessage: detail.lastMessage,
+        lastMessageAt: detail.lastMessageAt,
+        unreadCount: detail.unreadCount,
+      };
+      setConversations((prev) => [inboxItem, ...prev]);
+      setSelectedId(detail.id);
+      setSelectedDetail(detail);
+      resetComposeModal();
+      toast.success("Group created", `Created "${detail.title}".`);
+    } catch (error) {
+      toast.error(
+        "Unable to create group",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setCreatingGroup(false);
     }
   }
 
@@ -724,6 +1156,51 @@ export function MessagesPage() {
     }
   }
 
+  const threadSearchMatches = useMemo(() => {
+    const q = threadSearchQuery.trim().toLowerCase();
+    if (!q || !selectedDetail) return [] as string[];
+    return selectedDetail.messages
+      .filter((m) => {
+        if (m.deletedAt || m.kind === "system") return false;
+        if (m.body.toLowerCase().includes(q)) return true;
+        return (m.attachments ?? []).some((a) =>
+          a.name.toLowerCase().includes(q),
+        );
+      })
+      .map((m) => m.id);
+  }, [threadSearchQuery, selectedDetail]);
+
+  const activeSearchMatchId =
+    threadSearchMatches.length > 0
+      ? threadSearchMatches[
+          Math.min(threadSearchIndex, threadSearchMatches.length - 1)
+        ]
+      : null;
+
+  const firstUnreadMessageId = useMemo(() => {
+    if (unreadCutoffMs === null || !selectedDetail || !currentUserId) {
+      return null;
+    }
+    const found = selectedDetail.messages.find(
+      (m) =>
+        m.kind !== "system" &&
+        !m.deletedAt &&
+        m.senderId !== currentUserId &&
+        new Date(m.sentAt).getTime() > unreadCutoffMs,
+    );
+    return found?.id ?? null;
+  }, [unreadCutoffMs, selectedDetail, currentUserId]);
+
+  function jumpToSearchMatch(nextIndex: number) {
+    if (threadSearchMatches.length === 0) return;
+    const wrapped =
+      (nextIndex + threadSearchMatches.length) % threadSearchMatches.length;
+    setThreadSearchIndex(wrapped);
+    const id = threadSearchMatches[wrapped];
+    const el = document.getElementById(`chat-msg-${id}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   const selectedMeta = selected
     ? conversationMeta(selected, currentUserId, staffById)
     : null;
@@ -761,10 +1238,10 @@ export function MessagesPage() {
           </button>
         </div>
 
-        <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-          <div className="grid min-h-[640px] lg:grid-cols-[340px_minmax(0,1fr)]">
-            <aside className="border-b border-border lg:border-r lg:border-b-0">
-              <div className="space-y-3 border-b border-border p-4">
+        <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)] lg:h-[calc(100dvh-6.5rem)] lg:min-h-[540px]">
+          <div className="grid h-full min-h-[540px] lg:grid-cols-[340px_minmax(0,1fr)]">
+            <aside className="flex min-h-0 flex-col border-b border-border lg:border-r lg:border-b-0">
+              <div className="shrink-0 space-y-3 border-b border-border p-4">
                 <label className="relative block">
                   <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
                   <input
@@ -808,7 +1285,7 @@ export function MessagesPage() {
                 </div>
               </div>
 
-              <div className="max-h-[560px] overflow-y-auto">
+              <div className="max-h-[320px] overflow-y-auto lg:min-h-0 lg:max-h-none lg:flex-1">
                 {loading ? (
                   <div className="px-5 py-12 text-center text-sm text-muted">
                     Loading conversations…
@@ -883,10 +1360,10 @@ export function MessagesPage() {
               </div>
             </aside>
 
-            <div className="flex min-h-[560px] flex-col">
+            <div className="flex h-[560px] min-h-0 flex-col lg:h-full">
               {selected && selectedMeta ? (
                 <>
-                  <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar
                         initials={selectedMeta.initials}
@@ -936,12 +1413,164 @@ export function MessagesPage() {
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
-                      {selectedMeta.roleBadge}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setThreadSearchOpen((prev) => !prev);
+                          setThreadSearchQuery("");
+                          setThreadSearchIndex(0);
+                        }}
+                        aria-label="Search in conversation"
+                        title="Search in conversation"
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
+                          threadSearchOpen
+                            ? "bg-navy text-white"
+                            : "bg-surface text-muted hover:text-navy"
+                        }`}
+                      >
+                        <SearchIcon className="h-3.5 w-3.5" />
+                      </button>
+                      {selected.kind === "group" ? (
+                        <button
+                          type="button"
+                          onClick={openGroupManage}
+                          className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy hover:bg-border/60"
+                        >
+                          {selected.canManage ? "Manage group" : "Group info"}
+                        </button>
+                      ) : null}
+                      <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
+                        {selectedMeta.roleBadge}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !soundOn;
+                          setSoundOn(next);
+                          setMessageSoundEnabled(next);
+                          if (next) playMessageTone("sent");
+                        }}
+                        aria-pressed={soundOn}
+                        aria-label={soundOn ? "Mute message sounds" : "Unmute message sounds"}
+                        title={soundOn ? "Message sounds on" : "Message sounds off"}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-muted hover:text-navy"
+                      >
+                        {soundOn ? (
+                          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <path d="M11 5 6 9H2v6h4l5 4V5z" />
+                            <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <path d="M11 5 6 9H2v6h4l5 4V5z" />
+                            <path d="m22 9-6 6M16 9l6 6" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex-1 space-y-4 overflow-y-auto bg-surface/30 px-5 py-5">
+                  {threadSearchOpen ? (
+                    <div className="flex items-center gap-2 border-b border-border bg-surface/60 px-5 py-2">
+                      <SearchIcon className="h-3.5 w-3.5 shrink-0 text-muted" />
+                      <input
+                        type="search"
+                        value={threadSearchQuery}
+                        onChange={(event) => {
+                          setThreadSearchQuery(event.target.value);
+                          setThreadSearchIndex(0);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            jumpToSearchMatch(
+                              event.shiftKey
+                                ? threadSearchIndex - 1
+                                : threadSearchIndex + 1,
+                            );
+                          } else if (event.key === "Escape") {
+                            setThreadSearchOpen(false);
+                            setThreadSearchQuery("");
+                          }
+                        }}
+                        placeholder="Search messages in this chat…"
+                        autoFocus
+                        className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-white px-2.5 text-xs text-navy outline-none focus:border-primary"
+                      />
+                      {threadSearchQuery.trim() ? (
+                        <span className="shrink-0 text-[11px] text-muted">
+                          {threadSearchMatches.length === 0
+                            ? "0 matches"
+                            : `${Math.min(threadSearchIndex + 1, threadSearchMatches.length)} / ${threadSearchMatches.length}`}
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={threadSearchMatches.length === 0}
+                        onClick={() => jumpToSearchMatch(threadSearchIndex - 1)}
+                        className="rounded-md border border-border bg-white px-2 py-1 text-[11px] font-semibold text-navy hover:bg-surface disabled:opacity-40"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={threadSearchMatches.length === 0}
+                        onClick={() => jumpToSearchMatch(threadSearchIndex + 1)}
+                        className="rounded-md border border-border bg-white px-2 py-1 text-[11px] font-semibold text-navy hover:bg-surface disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {(() => {
+                    const pinnedMessages = selected.messages.filter(
+                      (m) => m.pinnedAt && !m.deletedAt,
+                    );
+                    if (pinnedMessages.length === 0) return null;
+                    const latestPinned =
+                      pinnedMessages[pinnedMessages.length - 1];
+                    return (
+                      <div className="flex items-center justify-between gap-3 border-b border-border bg-primary-soft/40 px-5 py-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const el = document.getElementById(
+                              `chat-msg-${latestPinned.id}`,
+                            );
+                            el?.scrollIntoView({
+                              behavior: "smooth",
+                              block: "center",
+                            });
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        >
+                          <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                            Pinned
+                            {pinnedMessages.length > 1
+                              ? ` (${pinnedMessages.length})`
+                              : ""}
+                          </span>
+                          <span className="truncate text-navy">
+                            <span className="font-semibold">
+                              {latestPinned.senderName}:
+                            </span>{" "}
+                            {latestPinned.body}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleTogglePin(latestPinned)}
+                          className="shrink-0 text-[11px] font-semibold text-muted hover:text-navy"
+                        >
+                          Unpin
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-surface/30 px-5 py-5">
                     {selected.messages.length === 0 ? (
                       <div className="flex h-full items-center justify-center">
                         <p className="text-sm text-muted">
@@ -950,68 +1579,413 @@ export function MessagesPage() {
                       </div>
                     ) : (
                       selected.messages.map((message) => {
+                        if (message.kind === "system") {
+                          return (
+                            <div
+                              key={message.id}
+                              className="flex justify-center"
+                            >
+                              <span className="rounded-full bg-surface px-3 py-1 text-center text-xs text-muted">
+                                {message.body}
+                              </span>
+                            </div>
+                          );
+                        }
                         const mine = message.senderId === currentUserId;
                         const sender = staffById.get(message.senderId);
                         const sentMs = new Date(message.sentAt).getTime();
-                        const isRead =
-                          mine &&
-                          Number.isFinite(sentMs) &&
-                          Object.entries(selected.participantReadAt ?? {}).some(
-                            ([uid, readAt]) =>
-                              uid !== currentUserId &&
-                              Boolean(readAt) &&
-                              new Date(readAt as string).getTime() >= sentMs,
-                          );
+                        const readByUserIds =
+                          mine && Number.isFinite(sentMs)
+                            ? Object.entries(selected.participantReadAt ?? {})
+                                .filter(
+                                  ([uid, readAt]) =>
+                                    uid !== currentUserId &&
+                                    Boolean(readAt) &&
+                                    new Date(readAt as string).getTime() >=
+                                      sentMs,
+                                )
+                                .map(([uid]) => uid)
+                            : [];
+                        const isRead = readByUserIds.length > 0;
+                        const readByNames = readByUserIds
+                          .map((uid) => staffById.get(uid)?.name)
+                          .filter((name): name is string => Boolean(name));
+                        const isSearchHit = activeSearchMatchId === message.id;
+                        const showUnreadDivider =
+                          firstUnreadMessageId === message.id;
+                        const isDeleted = Boolean(message.deletedAt);
+                        const isEditing = editingMessageId === message.id;
+                        const quotedMessage =
+                          message.replyTo ??
+                          (message.replyToMessageId
+                            ? selected.messages.find(
+                                (m) => m.id === message.replyToMessageId,
+                              )
+                            : null);
+                        const reactionEntries = Object.entries(
+                          message.reactions ?? {},
+                        ).filter(([, users]) => users.length > 0);
+                        const showPicker =
+                          reactionPickerMessageId === message.id && !isDeleted;
                         return (
-                          <div
-                            key={message.id}
-                            className={`flex ${mine ? "justify-end" : "justify-start"}`}
-                          >
+                          <div key={message.id} id={`chat-msg-${message.id}`}>
+                            {showUnreadDivider ? (
+                              <div className="my-3 flex items-center gap-3">
+                                <span className="h-px flex-1 bg-primary/30" />
+                                <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[10px] font-semibold text-primary">
+                                  Unread messages
+                                </span>
+                                <span className="h-px flex-1 bg-primary/30" />
+                              </div>
+                            ) : null}
                             <div
-                              className={`max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[70%] ${
-                                mine
-                                  ? "bg-primary text-white"
-                                  : "border border-border bg-white text-navy"
+                              className={`group flex ${mine ? "justify-end" : "justify-start"}`}
+                            >
+                            <div
+                              className={`relative flex max-w-[85%] flex-col sm:max-w-[70%] ${
+                                mine ? "items-end" : "items-start"
                               }`}
                             >
-                              {!mine && selected.kind === "group" ? (
-                                <p
-                                  className={`mb-1 text-xs font-semibold ${
-                                    mine ? "text-white/80" : "text-primary"
-                                  }`}
+                              {showPicker ? (
+                                <div
+                                  className={`mb-1.5 inline-flex items-center gap-1 rounded-full border border-border bg-white px-2 py-1 shadow-[0_8px_24px_rgba(5,28,61,0.14)]`}
                                 >
-                                  {message.senderName ?? sender?.name ?? "Staff"}
-                                </p>
+                                  {QUICK_REACTIONS.map((emoji) => (
+                                    <button
+                                      key={emoji}
+                                      type="button"
+                                      onClick={() =>
+                                        void handleToggleReaction(
+                                          message.id,
+                                          emoji,
+                                        )
+                                      }
+                                      className="flex h-7 w-7 items-center justify-center rounded-full text-base transition hover:scale-110 hover:bg-surface"
+                                    >
+                                      {emoji}
+                                    </button>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setReactionPickerMessageId(null)
+                                    }
+                                    aria-label="Close reactions"
+                                    className="ml-0.5 px-1 text-xs text-muted hover:text-navy"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
                               ) : null}
-                              <p className="text-sm whitespace-pre-wrap">
-                                {renderMessageBody(
-                                  message.body,
-                                  mentionCandidates,
-                                  mine,
-                                )}
-                              </p>
                               <div
-                                className={`mt-1.5 flex items-center gap-1.5 text-[11px] ${
+                                onPointerDown={() => {
+                                  if (!isDeleted && !isEditing) {
+                                    startHoldReaction(message.id);
+                                  }
+                                }}
+                                onPointerUp={cancelHoldReaction}
+                                onPointerLeave={cancelHoldReaction}
+                                onPointerCancel={cancelHoldReaction}
+                                className={`w-full rounded-2xl px-4 py-3 ${
                                   mine
-                                    ? "justify-end text-white/80"
-                                    : "text-muted"
+                                    ? "bg-primary text-white"
+                                    : "border border-border bg-white text-navy"
+                                } ${
+                                  isSearchHit
+                                    ? "ring-2 ring-amber-400 ring-offset-2"
+                                    : ""
                                 }`}
                               >
-                                <span>{message.sentAtLabel}</span>
-                                {mine ? (
-                                  <span
-                                    title={isRead ? "Read" : "Delivered"}
-                                    aria-label={isRead ? "Read" : "Delivered"}
-                                    className={
-                                      isRead
-                                        ? "inline-flex items-center rounded-full bg-white/95 px-1 py-0.5 text-[#2563eb]"
-                                        : "inline-flex items-center text-white/75"
-                                    }
+                                {!mine && selected.kind === "group" ? (
+                                  <p
+                                    className={`mb-1 text-xs font-semibold ${
+                                      mine ? "text-white/80" : "text-primary"
+                                    }`}
                                   >
-                                    <DoubleTickIcon className="h-3.5 w-3.5" />
-                                  </span>
+                                    {message.senderName ??
+                                      sender?.name ??
+                                      "Staff"}
+                                  </p>
                                 ) : null}
+                                {quotedMessage && !isDeleted ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const el = document.getElementById(
+                                        `chat-msg-${quotedMessage.id}`,
+                                      );
+                                      el?.scrollIntoView({
+                                        behavior: "smooth",
+                                        block: "center",
+                                      });
+                                    }}
+                                    className={`mb-2 block w-full rounded-lg border-l-2 px-2.5 py-1.5 text-left text-xs ${
+                                      mine
+                                        ? "border-white/70 bg-white/15 text-white/90"
+                                        : "border-primary bg-surface text-navy"
+                                    }`}
+                                  >
+                                    <span className="block font-semibold">
+                                      {quotedMessage.senderName}
+                                    </span>
+                                    <span className="block truncate opacity-85">
+                                      {quotedMessage.deletedAt
+                                        ? "This message was deleted"
+                                        : quotedMessage.body ||
+                                          "Sent an attachment"}
+                                    </span>
+                                  </button>
+                                ) : null}
+                                {isDeleted ? (
+                                  <p
+                                    className={`text-sm italic ${
+                                      mine ? "text-white/75" : "text-muted"
+                                    }`}
+                                  >
+                                    This message was deleted
+                                  </p>
+                                ) : isEditing ? (
+                                  <div className="space-y-2">
+                                    <textarea
+                                      value={editingBody}
+                                      onChange={(event) =>
+                                        setEditingBody(event.target.value)
+                                      }
+                                      rows={2}
+                                      className="w-full resize-none rounded-lg border border-white/30 bg-white px-2.5 py-1.5 text-sm text-navy outline-none"
+                                    />
+                                    <div className="flex items-center justify-end gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingMessageId(null);
+                                          setEditingBody("");
+                                        }}
+                                        className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/25"
+                                      >
+                                        Cancel
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={savingEdit}
+                                        onClick={() =>
+                                          void handleSaveEdit(message.id)
+                                        }
+                                        className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-primary hover:bg-white/90 disabled:opacity-50"
+                                      >
+                                        {savingEdit ? "Saving…" : "Save"}
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <>
+                                    {message.attachments &&
+                                    message.attachments.length > 0 ? (
+                                      <div className="mb-2 space-y-2">
+                                        {message.attachments.map((att, idx) => {
+                                          const isImg = att.mimeType
+                                            .toLowerCase()
+                                            .startsWith("image/");
+                                          return isImg ? (
+                                            <a
+                                              key={`${att.url}-${idx}`}
+                                              href={att.url}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="block overflow-hidden rounded-xl"
+                                            >
+                                              {/* eslint-disable-next-line @next/next/no-img-element -- external Cloudinary attachment */}
+                                              <img
+                                                src={att.url}
+                                                alt={att.name}
+                                                className="max-h-56 w-full rounded-xl object-cover"
+                                              />
+                                            </a>
+                                          ) : (
+                                            <a
+                                              key={`${att.url}-${idx}`}
+                                              href={att.url}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                                                mine
+                                                  ? "bg-white/15 text-white hover:bg-white/25"
+                                                  : "border border-border bg-surface text-navy hover:bg-border/40"
+                                              }`}
+                                            >
+                                              <span className="truncate">
+                                                📎 {att.name}
+                                              </span>
+                                              <span className="shrink-0 opacity-75">
+                                                {formatBytes(att.bytes)}
+                                              </span>
+                                            </a>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : null}
+                                    {message.body ? (
+                                      <p className="text-sm whitespace-pre-wrap">
+                                        {renderMessageBody(
+                                          message.body,
+                                          mentionCandidates,
+                                          mine,
+                                        )}
+                                      </p>
+                                    ) : null}
+                                  </>
+                                )}
+                                <div
+                                  className={`mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] ${
+                                    mine
+                                      ? "justify-end text-white/80"
+                                      : "text-muted"
+                                  }`}
+                                >
+                                  {message.pinnedAt && !isDeleted ? (
+                                    <span
+                                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        mine
+                                          ? "bg-white/20 text-white"
+                                          : "bg-primary-soft text-primary"
+                                      }`}
+                                    >
+                                      Pinned
+                                    </span>
+                                  ) : null}
+                                  {!isDeleted && !isEditing ? (
+                                    <span className="inline-flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setReactionPickerMessageId((prev) =>
+                                            prev === message.id
+                                              ? null
+                                              : message.id,
+                                          )
+                                        }
+                                        className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
+                                      >
+                                        React
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setReplyingTo(message);
+                                          textareaRef.current?.focus();
+                                        }}
+                                        className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
+                                      >
+                                        Reply
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleTogglePin(message)
+                                        }
+                                        className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
+                                      >
+                                        {message.pinnedAt ? "Unpin" : "Pin"}
+                                      </button>
+                                      {mine ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setEditingMessageId(message.id);
+                                              setEditingBody(message.body);
+                                            }}
+                                            className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
+                                          >
+                                            Edit
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleDeleteMessage(
+                                                message.id,
+                                              )
+                                            }
+                                            className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
+                                          >
+                                            Delete
+                                          </button>
+                                        </>
+                                      ) : null}
+                                    </span>
+                                  ) : null}
+                                  <span>
+                                    {message.sentAtLabel}
+                                    {message.editedAt && !isDeleted
+                                      ? " · edited"
+                                      : ""}
+                                  </span>
+                                  {mine && !isDeleted ? (
+                                    <>
+                                      {selected.kind === "group" &&
+                                      readByNames.length > 0 ? (
+                                        <span
+                                          title={`Seen by ${readByNames.join(", ")}`}
+                                          className="text-[10px] text-white/85"
+                                        >
+                                          Seen by{" "}
+                                          {readByNames.length <= 2
+                                            ? readByNames.join(", ")
+                                            : `${readByNames.length}`}
+                                        </span>
+                                      ) : null}
+                                      <span
+                                        title={
+                                          isRead
+                                            ? readByNames.length > 0
+                                              ? `Read by ${readByNames.join(", ")}`
+                                              : "Read"
+                                            : "Delivered"
+                                        }
+                                        aria-label={isRead ? "Read" : "Delivered"}
+                                        className={
+                                          isRead
+                                            ? "inline-flex items-center rounded-full bg-white/95 px-1 py-0.5 text-[#2563eb]"
+                                            : "inline-flex items-center text-white/75"
+                                        }
+                                      >
+                                        <DoubleTickIcon className="h-3.5 w-3.5" />
+                                      </span>
+                                    </>
+                                  ) : null}
+                                </div>
                               </div>
+                              {reactionEntries.length > 0 && !isDeleted ? (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {reactionEntries.map(([emoji, userIds]) => {
+                                    const reactedByMe =
+                                      userIds.includes(currentUserId);
+                                    return (
+                                      <button
+                                        key={emoji}
+                                        type="button"
+                                        onClick={() =>
+                                          void handleToggleReaction(
+                                            message.id,
+                                            emoji,
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition ${
+                                          reactedByMe
+                                            ? "border-primary bg-primary-soft text-primary"
+                                            : "border-border bg-white text-navy hover:bg-surface"
+                                        }`}
+                                      >
+                                        <span>{emoji}</span>
+                                        <span className="text-[11px] font-semibold">
+                                          {userIds.length}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : null}
+                            </div>
                             </div>
                           </div>
                         );
@@ -1039,7 +2013,53 @@ export function MessagesPage() {
                     <div ref={threadEndRef} />
                   </div>
 
-                  <div className="relative border-t border-border p-4">
+                  <div className="relative shrink-0 border-t border-border bg-white p-4">
+                    {replyingTo ? (
+                      <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border-l-2 border-primary bg-surface px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="block font-semibold text-navy">
+                            Replying to {replyingTo.senderName}
+                          </span>
+                          <span className="block truncate text-muted">
+                            {replyingTo.body || "Sent an attachment"}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setReplyingTo(null)}
+                          aria-label="Cancel reply"
+                          className="shrink-0 px-1.5 text-sm font-semibold text-muted hover:text-navy"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ) : null}
+                    {pendingAttachments.length > 0 ? (
+                      <div className="mb-2 flex flex-wrap gap-2">
+                        {pendingAttachments.map((att, idx) => (
+                          <span
+                            key={`${att.url}-${idx}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-navy"
+                          >
+                            <span className="max-w-[160px] truncate">
+                              📎 {att.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingAttachments((prev) =>
+                                  prev.filter((_, i) => i !== idx),
+                                )
+                              }
+                              aria-label={`Remove ${att.name}`}
+                              className="font-bold text-muted hover:text-navy"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                     {mentionTrigger && mentionSuggestions.length > 0 ? (
                       <div
                         role="listbox"
@@ -1140,10 +2160,45 @@ export function MessagesPage() {
                         placeholder="Write a message… type @ to mention a user, employee, or client"
                         className="min-h-[72px] flex-1 resize-none rounded-xl border border-border bg-white px-3 py-2.5 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
                       />
+                      <label
+                        title="Attach file or image"
+                        className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-white text-muted transition hover:bg-surface hover:text-navy"
+                      >
+                        {uploadingAttachment ? (
+                          <span className="text-[11px] font-semibold">…</span>
+                        ) : (
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="h-4 w-4"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden
+                          >
+                            <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                          </svg>
+                        )}
+                        <input
+                          type="file"
+                          disabled={uploadingAttachment}
+                          className="sr-only"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            void handleAttachmentSelected(file);
+                          }}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() => void sendMessage()}
-                        disabled={!draft.trim() || sending}
+                        disabled={
+                          (!draft.trim() && pendingAttachments.length === 0) ||
+                          sending ||
+                          uploadingAttachment
+                        }
                         className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
                       >
                         Send
@@ -1173,16 +2228,222 @@ export function MessagesPage() {
         </section>
       </div>
 
+      {manageOpen && selected && selected.kind === "group" ? (
+        <Modal
+          title={selected.canManage ? "Manage group" : "Group info"}
+          description={
+            selected.canManage
+              ? "Rename the group, add or remove members."
+              : "Only the group owner can change members or the name."
+          }
+          size="sm"
+          onClose={() => setManageOpen(false)}
+        >
+          <div>
+            <label className="block text-xs font-semibold text-navy">
+              Group name
+            </label>
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                value={manageTitle}
+                disabled={!selected.canManage}
+                onChange={(event) => setManageTitle(event.target.value)}
+                maxLength={200}
+                className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:bg-surface disabled:text-muted"
+              />
+              {selected.canManage ? (
+                <button
+                  type="button"
+                  onClick={() => void saveGroupName()}
+                  disabled={
+                    savingManage ||
+                    !manageTitle.trim() ||
+                    manageTitle.trim() === selected.title
+                  }
+                  className="rounded-xl bg-primary px-3.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+                >
+                  Save
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <p className="text-xs font-semibold text-navy">
+              Members ({selected.participantUserIds.length})
+            </p>
+            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+              {selected.participantUserIds.map((userId) => {
+                const member = staffById.get(userId);
+                const isOwner = selected.createdByUserId === userId;
+                const isMe = userId === currentUserId;
+                return (
+                  <li
+                    key={userId}
+                    className="flex items-center gap-3 rounded-xl px-2 py-2"
+                  >
+                    <Avatar
+                      initials={member?.initials ?? "??"}
+                      accent={member?.accent ?? "#59697F"}
+                      avatarUrl={member?.avatarUrl}
+                      size="sm"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-navy">
+                        {member?.name ?? "Team member"}
+                        {isMe ? " (you)" : ""}
+                      </span>
+                      <span className="block truncate text-xs text-muted">
+                        {isOwner ? "Owner" : (member?.roleName ?? "Member")}
+                      </span>
+                    </span>
+                    {selected.canManage && !isMe ? (
+                      <button
+                        type="button"
+                        disabled={savingManage}
+                        onClick={() => void removeMemberFromGroup(userId)}
+                        className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {selected.canManage ? (
+            <div className="mt-5 border-t border-border pt-4">
+              <p className="text-xs font-semibold text-navy">Add members</p>
+              <input
+                type="search"
+                value={manageAddQuery}
+                onChange={(event) => setManageAddQuery(event.target.value)}
+                placeholder="Search active company members"
+                className="mt-2 h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+              />
+              <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+                {manageAddCandidates.length === 0 ? (
+                  <li className="px-2 py-4 text-center text-xs text-muted">
+                    No active members to add.
+                  </li>
+                ) : (
+                  manageAddCandidates.map((member) => {
+                    const checked = manageAddIds.includes(member.id);
+                    return (
+                      <li key={member.id}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setManageAddIds((prev) =>
+                              prev.includes(member.id)
+                                ? prev.filter((id) => id !== member.id)
+                                : [...prev, member.id],
+                            )
+                          }
+                          className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition ${
+                            checked ? "bg-primary-soft/60" : "hover:bg-surface"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            readOnly
+                            checked={checked}
+                            className="h-4 w-4 rounded border-border accent-primary"
+                          />
+                          <span className="min-w-0 flex-1 truncate text-sm text-navy">
+                            {member.name}
+                            <span className="text-xs text-muted">
+                              {" "}· {member.roleName}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+              <div className="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => void addSelectedMembers()}
+                  disabled={savingManage || manageAddIds.length === 0}
+                  className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+                >
+                  Add {manageAddIds.length > 0 ? manageAddIds.length : ""}{" "}
+                  member{manageAddIds.length === 1 ? "" : "s"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-5 flex justify-end border-t border-border pt-4">
+            <button
+              type="button"
+              onClick={() => void leaveGroup()}
+              disabled={savingManage}
+              className="rounded-xl border border-danger/30 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger/5 disabled:opacity-50"
+            >
+              Leave group
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
       {composeOpen ? (
         <Modal
-          title="New message"
-          description="Choose an invited staff member from your company."
+          title={composeMode === "group" ? "New group chat" : "New message"}
+          description={
+            composeMode === "group"
+              ? "Name your group and select active company members."
+              : "Choose an invited staff member from your company."
+          }
           size="sm"
-          onClose={() => {
-            setComposeOpen(false);
-            setComposeQuery("");
-          }}
+          onClose={resetComposeModal}
         >
+          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-surface p-1">
+            <button
+              type="button"
+              onClick={() => setComposeMode("direct")}
+              className={`rounded-lg py-2 text-xs font-semibold transition ${
+                composeMode === "direct"
+                  ? "bg-white text-navy shadow-sm"
+                  : "text-muted hover:text-navy"
+              }`}
+            >
+              Direct message
+            </button>
+            <button
+              type="button"
+              onClick={() => setComposeMode("group")}
+              className={`rounded-lg py-2 text-xs font-semibold transition ${
+                composeMode === "group"
+                  ? "bg-white text-navy shadow-sm"
+                  : "text-muted hover:text-navy"
+              }`}
+            >
+              Group chat
+            </button>
+          </div>
+
+          {composeMode === "group" ? (
+            <div className="mb-3">
+              <label className="block text-xs font-semibold text-navy">
+                Group name
+              </label>
+              <input
+                type="text"
+                value={groupTitle}
+                onChange={(event) => setGroupTitle(event.target.value)}
+                placeholder="e.g. Operations Team"
+                maxLength={200}
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
+              />
+            </div>
+          ) : null}
+
           <label className="relative block">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
@@ -1194,46 +2455,98 @@ export function MessagesPage() {
             />
           </label>
 
-          <ul className="mt-4 max-h-72 space-y-1 overflow-y-auto">
+          <ul className="mt-4 max-h-64 space-y-1 overflow-y-auto">
             {composeCandidates.length === 0 ? (
               <li className="px-2 py-8 text-center text-sm text-muted">
                 No matching company members.
               </li>
             ) : (
-              composeCandidates.map((member) => (
-                <li key={member.id}>
-                  <button
-                    type="button"
-                    onClick={() => void startDirectChat(member.id)}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface"
-                  >
-                    <Avatar
-                      initials={member.initials}
-                      accent={member.accent}
-                      size="sm"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-navy">
-                        {member.name}
-                      </span>
-                      <span className="block truncate text-xs text-muted">
-                        {member.roleName} · {member.email}
-                      </span>
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        member.status === "Active"
-                          ? "bg-primary-soft text-primary"
-                          : "bg-[#fff4e5] text-warning"
+              composeCandidates.map((member) => {
+                const isActive = member.status === "Active";
+                const checked = groupMemberIds.includes(member.id);
+                return (
+                  <li key={member.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (composeMode === "group") {
+                          if (!isActive) {
+                            toast.info(
+                              "Active members only",
+                              `${member.name} must accept their invite before joining a group.`,
+                            );
+                            return;
+                          }
+                          toggleGroupMember(member.id);
+                        } else {
+                          void startDirectChat(member.id);
+                        }
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                        composeMode === "group" && checked
+                          ? "bg-primary-soft/60"
+                          : "hover:bg-surface"
                       }`}
                     >
-                      {member.status}
-                    </span>
-                  </button>
-                </li>
-              ))
+                      {composeMode === "group" ? (
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          readOnly
+                          disabled={!isActive}
+                          className="h-4 w-4 rounded border-border accent-primary"
+                        />
+                      ) : null}
+                      <Avatar
+                        initials={member.initials}
+                        accent={member.accent}
+                        avatarUrl={member.avatarUrl}
+                        size="sm"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-navy">
+                          {member.name}
+                        </span>
+                        <span className="block truncate text-xs text-muted">
+                          {member.roleName} · {member.email}
+                        </span>
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          isActive
+                            ? "bg-primary-soft text-primary"
+                            : "bg-[#fff4e5] text-warning"
+                        }`}
+                      >
+                        {member.status}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })
             )}
           </ul>
+
+          {composeMode === "group" ? (
+            <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+              <span className="text-xs text-muted">
+                {groupMemberIds.length} member
+                {groupMemberIds.length === 1 ? "" : "s"} selected
+              </span>
+              <button
+                type="button"
+                onClick={() => void createGroupChat()}
+                disabled={
+                  creatingGroup ||
+                  !groupTitle.trim() ||
+                  groupMemberIds.length === 0
+                }
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+              >
+                {creatingGroup ? "Creating…" : "Create group"}
+              </button>
+            </div>
+          ) : null}
         </Modal>
       ) : null}
     </>
