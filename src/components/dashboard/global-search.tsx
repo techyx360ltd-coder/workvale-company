@@ -10,6 +10,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import {
@@ -389,51 +390,54 @@ export function GlobalSearch() {
         </div>
       ) : null}
 
-      {mobileOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Search"
-          className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:hidden"
-        >
-          <button
-            type="button"
-            className="absolute inset-0 bg-navy/40 animate-fade-in"
-            aria-label="Close search"
-            onClick={close}
-          />
-          <div className="relative flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-            <div className="flex items-center gap-2 border-b border-border p-3">
-              <div className="relative flex-1">
-                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
-                <input
-                  ref={mobileInputRef}
-                  type="search"
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    setOpen(true);
-                  }}
-                  onKeyDown={onInputKeyDown}
-                  placeholder="Search employees, clients, payroll…"
-                  aria-label="Global search"
-                  className="h-10 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-                />
-              </div>
+      {mobileOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Search"
+              className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:hidden"
+            >
               <button
                 type="button"
+                className="absolute inset-0 bg-navy/40 animate-fade-in"
+                aria-label="Close search"
                 onClick={close}
-                className="shrink-0 rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-navy hover:bg-surface"
-              >
-                Close
-              </button>
-            </div>
-            <div role="listbox" className="min-h-0 flex-1 overflow-y-auto">
-              {resultsContent}
-            </div>
-          </div>
-        </div>
-      ) : null}
+              />
+              <div className="relative flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
+                <div className="flex items-center gap-2 border-b border-border p-3">
+                  <div className="relative flex-1">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <input
+                      ref={mobileInputRef}
+                      type="search"
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setOpen(true);
+                      }}
+                      onKeyDown={onInputKeyDown}
+                      placeholder="Search employees, clients, payroll…"
+                      aria-label="Global search"
+                      className="h-10 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={close}
+                    className="shrink-0 rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-navy hover:bg-surface"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div role="listbox" className="min-h-0 flex-1 overflow-y-auto">
+                  {resultsContent}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createRealtimeSocket } from "@/lib/realtime";
@@ -152,6 +160,68 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function ActionIcon({
+  children,
+  className = "h-4 w-4",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={className}
+    >
+      {children}
+    </svg>
+  );
+}
+
+const ReplyIcon = ({ className }: { className?: string }) => (
+  <ActionIcon className={className}>
+    <path d="M9 17 4 12l5-5" />
+    <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+  </ActionIcon>
+);
+
+const SmileIcon = ({ className }: { className?: string }) => (
+  <ActionIcon className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+    <path d="M9 9h.01M15 9h.01" />
+  </ActionIcon>
+);
+
+const PinIcon = ({ className }: { className?: string }) => (
+  <ActionIcon className={className}>
+    <path d="M12 17v5" />
+    <path d="M9 10.76V6h6v4.76a2 2 0 0 0 1.11 1.79l1.78.9A2 2 0 0 1 19 15.24V17H5v-1.76a2 2 0 0 1 1.11-1.79l1.78-.9A2 2 0 0 0 9 10.76z" />
+    <path d="M8 6h8" />
+  </ActionIcon>
+);
+
+const PencilIcon = ({ className }: { className?: string }) => (
+  <ActionIcon className={className}>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+  </ActionIcon>
+);
+
+const TrashIcon = ({ className }: { className?: string }) => (
+  <ActionIcon className={className}>
+    <path d="M3 6h18" />
+    <path d="M8 6V4h8v2" />
+    <path d="M19 6l-1 14H6L5 6" />
+    <path d="M10 11v6M14 11v6" />
+  </ActionIcon>
+);
+
 function DoubleTickIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -295,6 +365,23 @@ export function MessagesPage() {
   const [threadSearchIndex, setThreadSearchIndex] = useState(0);
   const [unreadCutoffMs, setUnreadCutoffMs] = useState<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
+  const [actionMenu, setActionMenu] = useState<{
+    id: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [swipeOffset, setSwipeOffset] = useState<{
+    id: string;
+    dx: number;
+  } | null>(null);
+  const gestureRef = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    pointerType: string;
+    swiping: boolean;
+  } | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const selectedIdRef = useRef<string>("");
   const [manageOpen, setManageOpen] = useState(false);
@@ -302,6 +389,13 @@ export function MessagesPage() {
   const [manageAddIds, setManageAddIds] = useState<string[]>([]);
   const [manageAddQuery, setManageAddQuery] = useState("");
   const [savingManage, setSavingManage] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: "delete-message"; messageId: string }
+    | { kind: "remove-member"; userId: string; name: string }
+    | { kind: "leave-group"; title: string }
+    | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     setSoundOn(isMessageSoundEnabled());
@@ -595,6 +689,7 @@ export function MessagesPage() {
     const exists = conversations.some((item) => item.id === conversationParam);
     if (!exists) return;
     if (selectedId === conversationParam) return;
+    setMobileThreadOpen(true);
     void openConversation(conversationParam);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- open when URL param or inbox loads
   }, [conversationParam, conversations, currentUserId, loading, selectedId]);
@@ -820,7 +915,6 @@ export function MessagesPage() {
 
   async function leaveGroup() {
     if (!selected || !currentUserId || savingManage) return;
-    if (!window.confirm(`Leave "${selected.title}"?`)) return;
     setSavingManage(true);
     try {
       await removeGroupMember(selected.id, currentUserId);
@@ -837,6 +931,23 @@ export function MessagesPage() {
       );
     } finally {
       setSavingManage(false);
+    }
+  }
+
+  async function runConfirmedAction() {
+    if (!confirmAction || confirmBusy) return;
+    setConfirmBusy(true);
+    try {
+      if (confirmAction.kind === "delete-message") {
+        await handleDeleteMessage(confirmAction.messageId);
+      } else if (confirmAction.kind === "remove-member") {
+        await removeMemberFromGroup(confirmAction.userId);
+      } else if (confirmAction.kind === "leave-group") {
+        await leaveGroup();
+      }
+      setConfirmAction(null);
+    } finally {
+      setConfirmBusy(false);
     }
   }
 
@@ -930,19 +1041,124 @@ export function MessagesPage() {
     }
   }
 
-  function startHoldReaction(messageId: string) {
-    cancelHoldReaction();
-    holdTimerRef.current = window.setTimeout(() => {
-      setReactionPickerMessageId(messageId);
-      holdTimerRef.current = null;
-    }, 350);
-  }
+  useEffect(() => {
+    if (!actionMenu) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setActionMenu(null);
+    };
+    const onDismiss = () => setActionMenu(null);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onDismiss);
+    window.addEventListener("scroll", onDismiss, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onDismiss);
+      window.removeEventListener("scroll", onDismiss, true);
+    };
+  }, [actionMenu]);
 
-  function cancelHoldReaction() {
+  const SWIPE_REPLY_THRESHOLD = 60;
+  const SWIPE_MAX = 84;
+
+  function cancelHoldTimer() {
     if (holdTimerRef.current) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
+  }
+
+  function startReply(message: ApiChatMessage) {
+    setReplyingTo(message);
+    setActionMenu(null);
+    setReactionPickerMessageId(null);
+    textareaRef.current?.focus();
+  }
+
+  function handleBubblePointerDown(
+    event: ReactPointerEvent<HTMLDivElement>,
+    messageId: string,
+    mine: boolean,
+  ) {
+    const bubbleEl = event.currentTarget;
+    gestureRef.current = {
+      id: messageId,
+      x: event.clientX,
+      y: event.clientY,
+      pointerType: event.pointerType,
+      swiping: false,
+    };
+    cancelHoldTimer();
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      if (gestureRef.current?.swiping) return;
+      const rect = bubbleEl.getBoundingClientRect();
+      const menuWidth = 160;
+      const menuHeight = (mine ? 5 : 3) * 36 + 10;
+      const margin = 12;
+      const gap = 8;
+
+      let top = rect.top - menuHeight - gap;
+      if (top < margin) {
+        const belowTop = rect.bottom + gap;
+        top =
+          belowTop + menuHeight <= window.innerHeight - margin
+            ? belowTop
+            : Math.max(
+                margin,
+                Math.min(rect.top, window.innerHeight - menuHeight - margin),
+              );
+      }
+
+      const rawLeft = mine ? rect.right - menuWidth : rect.left;
+      const left = Math.max(
+        margin,
+        Math.min(rawLeft, window.innerWidth - menuWidth - margin),
+      );
+
+      setReactionPickerMessageId(null);
+      setActionMenu({ id: messageId, top, left });
+    }, 420);
+  }
+
+  function handleBubblePointerMove(
+    event: ReactPointerEvent<HTMLDivElement>,
+    mine: boolean,
+  ) {
+    const gesture = gestureRef.current;
+    if (!gesture) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+      cancelHoldTimer();
+    }
+    if (gesture.pointerType !== "touch") return;
+    if (!gesture.swiping) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+      gesture.swiping = true;
+    }
+    const allowed = mine ? Math.min(0, dx) : Math.max(0, dx);
+    const clamped = Math.max(-SWIPE_MAX, Math.min(SWIPE_MAX, allowed));
+    setSwipeOffset({ id: gesture.id, dx: clamped });
+  }
+
+  function handleBubblePointerEnd(message: ApiChatMessage) {
+    cancelHoldTimer();
+    const gesture = gestureRef.current;
+    gestureRef.current = null;
+    if (
+      gesture?.swiping &&
+      swipeOffset?.id === message.id &&
+      Math.abs(swipeOffset.dx) >= SWIPE_REPLY_THRESHOLD
+    ) {
+      startReply(message);
+    }
+    setSwipeOffset(null);
+  }
+
+  function handleBubblePointerCancel() {
+    cancelHoldTimer();
+    gestureRef.current = null;
+    setSwipeOffset(null);
   }
 
   async function handleToggleReaction(messageId: string, emoji: string) {
@@ -1125,6 +1341,7 @@ export function MessagesPage() {
     );
 
     if (existing) {
+      setMobileThreadOpen(true);
       await openConversation(existing.id);
       setComposeOpen(false);
       setComposeQuery("");
@@ -1218,8 +1435,16 @@ export function MessagesPage() {
         breadcrumb="Communication / Messages"
         onOpenSidebar={openSidebar}
       />
-      <div className="space-y-6 px-6 pt-8 pb-8 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div
+        className={`space-y-6 px-4 lg:px-8 ${
+          mobileThreadOpen ? "pt-4 pb-4 lg:pt-8 lg:pb-8" : "pt-8 pb-8"
+        }`}
+      >
+        <div
+          className={`${
+            mobileThreadOpen ? "hidden lg:flex" : "flex"
+          } flex-col gap-4 sm:flex-row sm:items-start sm:justify-between`}
+        >
           <div className="max-w-3xl">
             <h1 className="font-sans text-2xl font-semibold tracking-normal text-navy sm:text-[1.75rem]">
               Messages
@@ -1238,9 +1463,17 @@ export function MessagesPage() {
           </button>
         </div>
 
-        <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)] lg:h-[calc(100dvh-6.5rem)] lg:min-h-[540px]">
+        <section
+          className={`overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)] lg:h-[calc(100dvh-6.5rem)] lg:min-h-[540px] ${
+            mobileThreadOpen ? "h-[calc(100dvh-7.5rem)]" : ""
+          }`}
+        >
           <div className="grid h-full min-h-[540px] lg:grid-cols-[340px_minmax(0,1fr)]">
-            <aside className="flex min-h-0 flex-col border-b border-border lg:border-r lg:border-b-0">
+            <aside
+              className={`${
+                mobileThreadOpen ? "hidden lg:flex" : "flex"
+              } min-h-0 flex-col border-b border-border lg:border-r lg:border-b-0`}
+            >
               <div className="shrink-0 space-y-3 border-b border-border p-4">
                 <label className="relative block">
                   <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -1312,7 +1545,10 @@ export function MessagesPage() {
                         <li key={conversation.id}>
                           <button
                             type="button"
-                            onClick={() => void openConversation(conversation.id)}
+                            onClick={() => {
+                              setMobileThreadOpen(true);
+                              void openConversation(conversation.id);
+                            }}
                             className={`flex w-full items-start gap-3 border-b border-border px-4 py-3.5 text-left transition ${
                               active
                                 ? "bg-primary-soft/50"
@@ -1360,11 +1596,34 @@ export function MessagesPage() {
               </div>
             </aside>
 
-            <div className="flex h-[560px] min-h-0 flex-col lg:h-full">
+            <div
+              className={`${
+                mobileThreadOpen ? "flex" : "hidden lg:flex"
+              } h-full min-h-0 flex-col`}
+            >
               {selected && selectedMeta ? (
                 <>
-                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
-                    <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5 sm:py-4">
+                    <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setMobileThreadOpen(false)}
+                        aria-label="Back to conversations"
+                        className="-ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-navy transition hover:bg-surface lg:hidden"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-5 w-5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden
+                        >
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
                       <Avatar
                         initials={selectedMeta.initials}
                         accent={selectedMeta.accent}
@@ -1440,7 +1699,7 @@ export function MessagesPage() {
                           {selected.canManage ? "Manage group" : "Group info"}
                         </button>
                       ) : null}
-                      <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
+                      <span className="hidden rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted sm:inline-flex">
                         {selectedMeta.roleBadge}
                       </span>
                       <button
@@ -1627,6 +1886,70 @@ export function MessagesPage() {
                         ).filter(([, users]) => users.length > 0);
                         const showPicker =
                           reactionPickerMessageId === message.id && !isDeleted;
+                        const interactive = !isDeleted && !isEditing;
+                        const swipeDx =
+                          swipeOffset?.id === message.id ? swipeOffset.dx : 0;
+                        const menuOpen =
+                          actionMenu?.id === message.id && interactive;
+                        const messageActions = [
+                          {
+                            key: "reply",
+                            label: "Reply",
+                            icon: ReplyIcon,
+                            danger: false,
+                            run: () => startReply(message),
+                          },
+                          {
+                            key: "react",
+                            label: "React",
+                            icon: SmileIcon,
+                            danger: false,
+                            run: () => {
+                              setActionMenu(null);
+                              setReactionPickerMessageId((prev) =>
+                                prev === message.id ? null : message.id,
+                              );
+                            },
+                          },
+                          {
+                            key: "pin",
+                            label: message.pinnedAt ? "Unpin" : "Pin",
+                            icon: PinIcon,
+                            danger: false,
+                            run: () => {
+                              setActionMenu(null);
+                              void handleTogglePin(message);
+                            },
+                          },
+                          ...(mine
+                            ? [
+                                {
+                                  key: "edit",
+                                  label: "Edit",
+                                  icon: PencilIcon,
+                                  danger: false,
+                                  run: () => {
+                                    setActionMenu(null);
+                                    setEditingMessageId(message.id);
+                                    setEditingBody(message.body);
+                                  },
+                                },
+                                {
+                                  key: "delete",
+                                  label: "Delete",
+                                  icon: TrashIcon,
+                                  danger: true,
+                                  run: () => {
+                                    setActionMenu(null);
+                                    setConfirmAction({
+                                      kind: "delete-message",
+                                      messageId: message.id,
+                                    });
+                                  },
+                                },
+                              ]
+                            : []),
+                        ];
                         return (
                           <div key={message.id} id={`chat-msg-${message.id}`}>
                             {showUnreadDivider ? (
@@ -1677,16 +2000,94 @@ export function MessagesPage() {
                                   </button>
                                 </div>
                               ) : null}
+                              {interactive && swipeDx !== 0 ? (
+                                <span
+                                  aria-hidden
+                                  className={`pointer-events-none absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-primary-soft text-primary ${
+                                    mine ? "-right-10" : "-left-10"
+                                  }`}
+                                  style={{
+                                    opacity: Math.min(
+                                      1,
+                                      Math.abs(swipeDx) / SWIPE_REPLY_THRESHOLD,
+                                    ),
+                                  }}
+                                >
+                                  <ReplyIcon className="h-4 w-4" />
+                                </span>
+                              ) : null}
+                              {menuOpen && actionMenu ? (
+                                <>
+                                  <div
+                                    aria-hidden
+                                    className="fixed inset-0 z-20"
+                                    onPointerDown={() => setActionMenu(null)}
+                                  />
+                                  <div
+                                    role="menu"
+                                    onPointerDown={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                    style={{
+                                      top: actionMenu.top,
+                                      left: actionMenu.left,
+                                    }}
+                                    className="fixed z-30 w-40 overflow-hidden rounded-xl border border-border bg-white py-1 shadow-[0_12px_32px_rgba(5,28,61,0.18)]"
+                                  >
+                                    {messageActions.map((action) => {
+                                      const Icon = action.icon;
+                                      return (
+                                        <button
+                                          key={action.key}
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={action.run}
+                                          className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm font-medium transition hover:bg-surface ${
+                                            action.danger
+                                              ? "text-danger"
+                                              : "text-navy"
+                                          }`}
+                                        >
+                                          <Icon className="h-4 w-4 shrink-0" />
+                                          {action.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </>
+                              ) : null}
                               <div
-                                onPointerDown={() => {
-                                  if (!isDeleted && !isEditing) {
-                                    startHoldReaction(message.id);
+                                onPointerDown={(event) => {
+                                  if (interactive) {
+                                    handleBubblePointerDown(
+                                      event,
+                                      message.id,
+                                      mine,
+                                    );
                                   }
                                 }}
-                                onPointerUp={cancelHoldReaction}
-                                onPointerLeave={cancelHoldReaction}
-                                onPointerCancel={cancelHoldReaction}
-                                className={`w-full rounded-2xl px-4 py-3 ${
+                                onPointerMove={(event) =>
+                                  handleBubblePointerMove(event, mine)
+                                }
+                                onPointerUp={() =>
+                                  handleBubblePointerEnd(message)
+                                }
+                                onPointerLeave={(event) => {
+                                  if (event.pointerType !== "touch") {
+                                    handleBubblePointerCancel();
+                                  }
+                                }}
+                                onPointerCancel={handleBubblePointerCancel}
+                                style={
+                                  swipeDx !== 0
+                                    ? { transform: `translateX(${swipeDx}px)` }
+                                    : undefined
+                                }
+                                className={`relative w-full touch-pan-y rounded-2xl px-4 py-3 select-none [-webkit-touch-callout:none] md:select-text ${
+                                  swipeDx === 0
+                                    ? "transition-transform duration-200"
+                                    : ""
+                                } ${
                                   mine
                                     ? "bg-primary text-white"
                                     : "border border-border bg-white text-navy"
@@ -1696,6 +2097,36 @@ export function MessagesPage() {
                                     : ""
                                 }`}
                               >
+                                {interactive ? (
+                                  <div
+                                    onPointerDown={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                    className={`absolute top-1/2 z-10 hidden -translate-y-1/2 items-center gap-0.5 rounded-full border border-border bg-white p-1 opacity-0 shadow-[0_6px_18px_rgba(5,28,61,0.12)] transition group-hover:opacity-100 md:flex ${
+                                      mine ? "right-full mr-2" : "left-full ml-2"
+                                    }`}
+                                  >
+                                    {messageActions.map((action) => {
+                                      const Icon = action.icon;
+                                      return (
+                                        <button
+                                          key={action.key}
+                                          type="button"
+                                          onClick={action.run}
+                                          title={action.label}
+                                          aria-label={action.label}
+                                          className={`flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-surface ${
+                                            action.danger
+                                              ? "text-danger"
+                                              : "text-muted hover:text-navy"
+                                          }`}
+                                        >
+                                          <Icon className="h-3.5 w-3.5" />
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ) : null}
                                 {!mine && selected.kind === "group" ? (
                                   <p
                                     className={`mb-1 text-xs font-semibold ${
@@ -1851,67 +2282,6 @@ export function MessagesPage() {
                                       }`}
                                     >
                                       Pinned
-                                    </span>
-                                  ) : null}
-                                  {!isDeleted && !isEditing ? (
-                                    <span className="inline-flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setReactionPickerMessageId((prev) =>
-                                            prev === message.id
-                                              ? null
-                                              : message.id,
-                                          )
-                                        }
-                                        className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
-                                      >
-                                        React
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setReplyingTo(message);
-                                          textareaRef.current?.focus();
-                                        }}
-                                        className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
-                                      >
-                                        Reply
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void handleTogglePin(message)
-                                        }
-                                        className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
-                                      >
-                                        {message.pinnedAt ? "Unpin" : "Pin"}
-                                      </button>
-                                      {mine ? (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setEditingMessageId(message.id);
-                                              setEditingBody(message.body);
-                                            }}
-                                            className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
-                                          >
-                                            Edit
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              void handleDeleteMessage(
-                                                message.id,
-                                              )
-                                            }
-                                            className="underline decoration-current/40 underline-offset-2 hover:opacity-100"
-                                          >
-                                            Delete
-                                          </button>
-                                        </>
-                                      ) : null}
                                     </span>
                                   ) : null}
                                   <span>
@@ -2199,9 +2569,23 @@ export function MessagesPage() {
                           sending ||
                           uploadingAttachment
                         }
-                        className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+                        aria-label="Send message"
+                        title="Send message"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white transition hover:bg-primary-hover disabled:opacity-50"
                       >
-                        Send
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-4 w-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden
+                        >
+                          <path d="M22 2 11 13" />
+                          <path d="m22 2-7 20-4-9-9-4Z" />
+                        </svg>
                       </button>
                     </div>
                     <p className="mt-2 text-xs text-muted">
@@ -2302,7 +2686,13 @@ export function MessagesPage() {
                       <button
                         type="button"
                         disabled={savingManage}
-                        onClick={() => void removeMemberFromGroup(userId)}
+                        onClick={() =>
+                          setConfirmAction({
+                            kind: "remove-member",
+                            userId,
+                            name: member?.name ?? "this member",
+                          })
+                        }
                         className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
                       >
                         Remove
@@ -2382,7 +2772,12 @@ export function MessagesPage() {
           <div className="mt-5 flex justify-end border-t border-border pt-4">
             <button
               type="button"
-              onClick={() => void leaveGroup()}
+              onClick={() =>
+                setConfirmAction({
+                  kind: "leave-group",
+                  title: selected.title,
+                })
+              }
               disabled={savingManage}
               className="rounded-xl border border-danger/30 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger/5 disabled:opacity-50"
             >
@@ -2394,70 +2789,153 @@ export function MessagesPage() {
 
       {composeOpen ? (
         <Modal
-          title={composeMode === "group" ? "New group chat" : "New message"}
+          title={
+            composeMode === "group"
+              ? "Create a group chat"
+              : "Start a conversation"
+          }
           description={
             composeMode === "group"
-              ? "Name your group and select active company members."
-              : "Choose an invited staff member from your company."
+              ? "Bring teammates together in a dedicated company channel."
+              : "Message any active colleague in your company workspace."
           }
-          size="sm"
+          size="md"
           onClose={resetComposeModal}
         >
-          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-surface p-1">
+          <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-border bg-surface/70 p-1">
             <button
               type="button"
               onClick={() => setComposeMode("direct")}
-              className={`rounded-lg py-2 text-xs font-semibold transition ${
+              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
                 composeMode === "direct"
-                  ? "bg-white text-navy shadow-sm"
+                  ? "bg-white text-navy shadow-[0_2px_8px_rgba(5,28,61,0.08)]"
                   : "text-muted hover:text-navy"
               }`}
             >
-              Direct message
+              <svg
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+              <span>Direct message</span>
             </button>
             <button
               type="button"
               onClick={() => setComposeMode("group")}
-              className={`rounded-lg py-2 text-xs font-semibold transition ${
+              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
                 composeMode === "group"
-                  ? "bg-white text-navy shadow-sm"
+                  ? "bg-white text-navy shadow-[0_2px_8px_rgba(5,28,61,0.08)]"
                   : "text-muted hover:text-navy"
               }`}
             >
-              Group chat
+              <svg
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+              <span>Group chat</span>
             </button>
           </div>
 
           {composeMode === "group" ? (
-            <div className="mb-3">
-              <label className="block text-xs font-semibold text-navy">
-                Group name
-              </label>
-              <input
-                type="text"
-                value={groupTitle}
-                onChange={(event) => setGroupTitle(event.target.value)}
-                placeholder="e.g. Operations Team"
-                maxLength={200}
-                className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
-              />
+            <div className="mb-4 space-y-3 rounded-2xl border border-border bg-surface/40 p-3.5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-navy text-xs font-bold text-white shadow-sm">
+                  {groupTitle.trim()
+                    ? groupTitle
+                        .trim()
+                        .split(/\s+/)
+                        .map((part) => part[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase()
+                    : "GR"}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <label className="block text-[11px] font-semibold tracking-wide text-muted uppercase">
+                    Group name
+                  </label>
+                  <input
+                    type="text"
+                    value={groupTitle}
+                    onChange={(event) => setGroupTitle(event.target.value)}
+                    placeholder="e.g. Operations Team, Payroll Desk"
+                    maxLength={200}
+                    className="mt-1 h-10 w-full rounded-xl border border-border bg-white px-3 text-sm font-medium text-navy outline-none placeholder:font-normal placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
+                  />
+                </div>
+              </div>
+
+              {groupMemberIds.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 border-t border-border/70 pt-2.5">
+                  {groupMemberIds.map((id) => {
+                    const member = staffById.get(id);
+                    if (!member) return null;
+                    return (
+                      <span
+                        key={id}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary-soft/70 py-1 pr-2 pl-1.5 text-xs font-semibold text-navy"
+                      >
+                        <span
+                          className="flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                          style={{ backgroundColor: member.accent }}
+                        >
+                          {member.initials}
+                        </span>
+                        <span className="max-w-[120px] truncate">
+                          {member.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleGroupMember(id)}
+                          aria-label={`Remove ${member.name}`}
+                          className="ml-0.5 text-muted hover:text-navy"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
           <label className="relative block">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
               type="search"
               value={composeQuery}
               onChange={(event) => setComposeQuery(event.target.value)}
-              placeholder="Search by name, email or role"
-              className="h-11 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+              placeholder={
+                composeMode === "group"
+                  ? "Search colleagues to add…"
+                  : "Search by name, email or role…"
+              }
+              className="h-11 w-full rounded-xl border border-border bg-surface/60 pr-3 pl-10 text-sm text-navy outline-none placeholder:text-muted focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
             />
           </label>
 
-          <ul className="mt-4 max-h-64 space-y-1 overflow-y-auto">
+          <ul className="mt-3 max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
             {composeCandidates.length === 0 ? (
-              <li className="px-2 py-8 text-center text-sm text-muted">
+              <li className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted">
                 No matching company members.
               </li>
             ) : (
@@ -2482,44 +2960,53 @@ export function MessagesPage() {
                           void startDirectChat(member.id);
                         }
                       }}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
                         composeMode === "group" && checked
-                          ? "bg-primary-soft/60"
-                          : "hover:bg-surface"
+                          ? "border-primary/40 bg-primary-soft/50"
+                          : "border-transparent hover:border-border hover:bg-surface/60"
                       }`}
                     >
-                      {composeMode === "group" ? (
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          readOnly
-                          disabled={!isActive}
-                          className="h-4 w-4 rounded border-border accent-primary"
-                        />
-                      ) : null}
                       <Avatar
                         initials={member.initials}
                         accent={member.accent}
+                        online={member.presence === "online"}
                         avatarUrl={member.avatarUrl}
                         size="sm"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-navy">
-                          {member.name}
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-navy">
+                            {member.name}
+                          </span>
+                          <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
+                            {member.roleName}
+                          </span>
                         </span>
                         <span className="block truncate text-xs text-muted">
-                          {member.roleName} · {member.email}
+                          {member.email}
                         </span>
                       </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          isActive
-                            ? "bg-primary-soft text-primary"
-                            : "bg-[#fff4e5] text-warning"
-                        }`}
-                      >
-                        {member.status}
-                      </span>
+                      {composeMode === "group" ? (
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold transition ${
+                            checked
+                              ? "border-primary bg-primary text-white"
+                              : "border-border bg-white text-transparent"
+                          }`}
+                        >
+                          ✓
+                        </span>
+                      ) : (
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                            isActive
+                              ? "bg-primary-soft text-primary"
+                              : "bg-[#fff4e5] text-warning"
+                          }`}
+                        >
+                          {member.status}
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
@@ -2528,25 +3015,82 @@ export function MessagesPage() {
           </ul>
 
           {composeMode === "group" ? (
-            <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
-              <span className="text-xs text-muted">
+            <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+              <span className="text-xs font-medium text-muted">
                 {groupMemberIds.length} member
                 {groupMemberIds.length === 1 ? "" : "s"} selected
               </span>
-              <button
-                type="button"
-                onClick={() => void createGroupChat()}
-                disabled={
-                  creatingGroup ||
-                  !groupTitle.trim() ||
-                  groupMemberIds.length === 0
-                }
-                className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-              >
-                {creatingGroup ? "Creating…" : "Create group"}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetComposeModal}
+                  className="rounded-xl border border-border bg-white px-3.5 py-2 text-sm font-semibold text-navy hover:bg-surface"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void createGroupChat()}
+                  disabled={
+                    creatingGroup ||
+                    !groupTitle.trim() ||
+                    groupMemberIds.length === 0
+                  }
+                  className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover disabled:opacity-50"
+                >
+                  {creatingGroup ? "Creating…" : "Create group"}
+                </button>
+              </div>
             </div>
           ) : null}
+        </Modal>
+      ) : null}
+
+      {confirmAction ? (
+        <Modal
+          title={
+            confirmAction.kind === "delete-message"
+              ? "Delete message?"
+              : confirmAction.kind === "remove-member"
+                ? `Remove ${confirmAction.name}?`
+                : `Leave "${confirmAction.title}"?`
+          }
+          description={
+            confirmAction.kind === "delete-message"
+              ? "This message will be replaced with a deleted placeholder for everyone in this conversation."
+              : confirmAction.kind === "remove-member"
+                ? `${confirmAction.name} will lose access to this group chat and its messages.`
+                : "You will no longer receive messages from this group unless re-added by the owner."
+          }
+          size="sm"
+          onClose={() => {
+            if (!confirmBusy) setConfirmAction(null);
+          }}
+        >
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={confirmBusy}
+              onClick={() => setConfirmAction(null)}
+              className="rounded-xl border border-border bg-white px-4 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={confirmBusy}
+              onClick={() => void runConfirmedAction()}
+              className="rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-white hover:bg-danger/90 disabled:opacity-50"
+            >
+              {confirmBusy
+                ? "Working…"
+                : confirmAction.kind === "delete-message"
+                  ? "Delete message"
+                  : confirmAction.kind === "remove-member"
+                    ? "Remove member"
+                    : "Leave group"}
+            </button>
+          </div>
         </Modal>
       ) : null}
     </>
