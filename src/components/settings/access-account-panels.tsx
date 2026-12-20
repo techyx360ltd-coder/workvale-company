@@ -14,6 +14,7 @@ import {
   StatDisplay,
   ToggleRow,
 } from "@/components/settings/settings-ui";
+import { DataTable } from "@/components/ui/data-table";
 import { useCompanySettings } from "@/components/settings/company-settings-context";
 import {
   createDefaultNotificationMatrix,
@@ -375,68 +376,82 @@ function PlatformInvoicesList() {
       ) : invoices.length === 0 ? (
         <p className="mt-4 text-sm text-muted">No invoices yet.</p>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-              <tr>
-                <th className="px-4 py-3 font-medium">Invoice</th>
-                <th className="px-4 py-3 font-medium">Period</th>
-                <th className="px-4 py-3 font-medium">Amount</th>
-                <th className="px-4 py-3 font-medium">Due</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {invoices.map((invoice) => (
-                <tr key={invoice.id}>
-                  <td className="px-4 py-3 font-medium text-navy">
-                    {invoice.invoiceNumber}
-                  </td>
-                  <td className="px-4 py-3 text-muted">
-                    {invoice.periodLabel ?? invoice.subscriptionPlan ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 text-navy">
-                    {formatMoney(invoice.amount, invoice.currency)}
-                  </td>
-                  <td className="px-4 py-3 text-muted">
-                    {invoice.status === "paid" && invoice.paidAt
-                      ? `Paid ${invoice.paidAt}`
-                      : invoice.dueAt}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${INVOICE_STATUS_STYLES[invoice.status] ?? "bg-surface text-muted"}`}
+        <div className="mt-4 overflow-hidden rounded-xl border border-border">
+          <DataTable
+            caption="WorkVale subscription invoices"
+            rows={invoices}
+            rowKey={(invoice) => invoice.id}
+            density="compact"
+            tableClassName="min-w-[640px]"
+            columns={[
+              {
+                id: "invoice",
+                header: "Invoice",
+                className: "font-medium text-navy",
+                cell: (invoice) => invoice.invoiceNumber,
+              },
+              {
+                id: "period",
+                header: "Period",
+                className: "text-muted",
+                cell: (invoice) =>
+                  invoice.periodLabel ?? invoice.subscriptionPlan ?? "—",
+              },
+              {
+                id: "amount",
+                header: "Amount",
+                className: "text-navy",
+                cell: (invoice) => formatMoney(invoice.amount, invoice.currency),
+              },
+              {
+                id: "due",
+                header: "Due",
+                className: "text-muted",
+                cell: (invoice) =>
+                  invoice.status === "paid" && invoice.paidAt
+                    ? `Paid ${invoice.paidAt}`
+                    : invoice.dueAt,
+              },
+              {
+                id: "status",
+                header: "Status",
+                cell: (invoice) => (
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${INVOICE_STATUS_STYLES[invoice.status] ?? "bg-surface text-muted"}`}
+                  >
+                    {invoice.status}
+                  </span>
+                ),
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                headerClassName: "text-right",
+                cell: (invoice) => (
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === invoice.id}
+                      onClick={() => void onDownload(invoice)}
+                      className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface disabled:opacity-60"
                     >
-                      {invoice.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-2">
+                      PDF
+                    </button>
+                    {invoice.payable && onlinePaymentEnabled ? (
                       <button
                         type="button"
                         disabled={busyId === invoice.id}
-                        onClick={() => void onDownload(invoice)}
-                        className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface disabled:opacity-60"
+                        onClick={() => void onPay(invoice)}
+                        className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
                       >
-                        PDF
+                        {busyId === invoice.id ? "Opening…" : "Pay now"}
                       </button>
-                      {invoice.payable && onlinePaymentEnabled ? (
-                        <button
-                          type="button"
-                          disabled={busyId === invoice.id}
-                          onClick={() => void onPay(invoice)}
-                          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
-                        >
-                          {busyId === invoice.id ? "Opening…" : "Pay now"}
-                        </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+          />
         </div>
       )}
     </div>
@@ -451,12 +466,43 @@ export function NotificationPreferencesPanel() {
   const [saved, setSaved] = useState<NotificationMatrix>(
     createDefaultNotificationMatrix,
   );
+  const [reminders, setReminders] = useState({
+    enableAutomatedReminders: true,
+    invoiceReminderHour: 8,
+    invoiceReminderDaysBeforeDue: 3,
+    contractRenewalWindowDays: 30,
+  });
+  const [savedReminders, setSavedReminders] = useState(reminders);
 
   useEffect(() => {
-    if (!settings?.notifications) return;
-    const next = settings.notifications as NotificationMatrix;
-    setMatrix(next);
-    setSaved(next);
+    if (settings?.notifications) {
+      const next = settings.notifications as NotificationMatrix;
+      setMatrix(next);
+      setSaved(next);
+    }
+    const rawReminders = (
+      settings as { reminders?: Partial<typeof reminders> } | null
+    )?.reminders;
+    if (rawReminders) {
+      const nextReminders = {
+        enableAutomatedReminders:
+          rawReminders.enableAutomatedReminders !== false,
+        invoiceReminderHour:
+          typeof rawReminders.invoiceReminderHour === "number"
+            ? rawReminders.invoiceReminderHour
+            : 8,
+        invoiceReminderDaysBeforeDue:
+          typeof rawReminders.invoiceReminderDaysBeforeDue === "number"
+            ? rawReminders.invoiceReminderDaysBeforeDue
+            : 3,
+        contractRenewalWindowDays:
+          typeof rawReminders.contractRenewalWindowDays === "number"
+            ? rawReminders.contractRenewalWindowDays
+            : 30,
+      };
+      setReminders(nextReminders);
+      setSavedReminders(nextReminders);
+    }
   }, [settings]);
 
   function toggle(
@@ -515,12 +561,104 @@ export function NotificationPreferencesPanel() {
             </tbody>
           </table>
         </div>
+
+        <div className="border-t border-border pt-6">
+          <h3 className="text-sm font-semibold text-navy">
+            Automated Reminders & Schedule
+          </h3>
+          <p className="mt-1 text-xs text-muted">
+            Controls when daily client invoice overdue checks and contract
+            renewal sweeps run for your company (UTC hour 0–23).
+          </p>
+          <div className="mt-4 space-y-4">
+            <ToggleRow
+              label="Enable automated daily billing & contract sweeps"
+              description="Automatically mark past-due client invoices as overdue and flag upcoming contract renewals."
+              checked={reminders.enableAutomatedReminders}
+              onChange={(checked) =>
+                setReminders((prev) => ({
+                  ...prev,
+                  enableAutomatedReminders: checked,
+                }))
+              }
+            />
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-navy">
+                  Daily send / check hour (UTC, 0–23)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={reminders.invoiceReminderHour}
+                  onChange={(e) =>
+                    setReminders((prev) => ({
+                      ...prev,
+                      invoiceReminderHour: Math.min(
+                        23,
+                        Math.max(0, Number(e.target.value) || 0),
+                      ),
+                    }))
+                  }
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:bg-white"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-navy">
+                  Invoice reminder lead (days)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={reminders.invoiceReminderDaysBeforeDue}
+                  onChange={(e) =>
+                    setReminders((prev) => ({
+                      ...prev,
+                      invoiceReminderDaysBeforeDue: Math.min(
+                        30,
+                        Math.max(0, Number(e.target.value) || 0),
+                      ),
+                    }))
+                  }
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:bg-white"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-navy">
+                  Contract renewal window (days)
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={reminders.contractRenewalWindowDays}
+                  onChange={(e) =>
+                    setReminders((prev) => ({
+                      ...prev,
+                      contractRenewalWindowDays: Math.min(
+                        90,
+                        Math.max(1, Number(e.target.value) || 1),
+                      ),
+                    }))
+                  }
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:bg-white"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
       </SettingsPanelBody>
       <SettingsActions
         onSave={() => {
-          void saveSection("notifications", matrix)
+          void Promise.all([
+            saveSection("notifications", matrix),
+            saveSection("reminders", reminders),
+          ])
             .then(() => {
               setSaved(matrix);
+              setSavedReminders(reminders);
               toast.success(
                 "Notification preferences saved",
                 "Category and channel delivery rules updated.",
@@ -533,7 +671,10 @@ export function NotificationPreferencesPanel() {
               );
             });
         }}
-        onCancel={() => setMatrix(saved)}
+        onCancel={() => {
+          setMatrix(saved);
+          setReminders(savedReminders);
+        }}
       />
     </section>
   );

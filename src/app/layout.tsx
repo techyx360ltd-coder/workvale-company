@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Sora, Syne } from "next/font/google";
+import { QueryProvider } from "@/components/providers/query-provider";
 import { AppToaster } from "@/components/ui/toaster";
 import "./globals.css";
 
@@ -30,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         className="min-h-full font-sans text-foreground"
         suppressHydrationWarning
       >
-        {children}
+        <QueryProvider>{children}</QueryProvider>
         <AppToaster />
       </body>
     </html>

@@ -7,6 +7,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import {
@@ -678,7 +679,6 @@ export function PerformanceAppraisalsPage() {
               rows={pagedAppraisals}
               empty={filteredAppraisals.length === 0}
               actions={appraisalActions}
-              onSelect={setDetailAppraisal}
             />
           ) : null}
           {tab === "goals" ? (
@@ -686,7 +686,6 @@ export function PerformanceAppraisalsPage() {
               rows={pagedGoals}
               empty={filteredGoals.length === 0}
               actions={goalActions}
-              onSelect={setDetailGoal}
             />
           ) : null}
           {tab === "cycles" ? (
@@ -694,7 +693,6 @@ export function PerformanceAppraisalsPage() {
               rows={pagedCycles}
               empty={filteredCycles.length === 0}
               actions={cycleActions}
-              onSelect={setDetailCycle}
             />
           ) : null}
 
@@ -813,12 +811,10 @@ function AppraisalTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: AppraisalView[];
   empty: boolean;
   actions: (row: AppraisalView) => RowActionItem[];
-  onSelect: (row: AppraisalView) => void;
 }) {
   if (empty) {
     return <EmptyList message="No appraisals match your filters." />;
@@ -826,65 +822,87 @@ function AppraisalTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[960px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Employee</th>
-            <th className="px-5 py-3 font-medium">Reference</th>
-            <th className="px-5 py-3 font-medium">Cycle</th>
-            <th className="px-5 py-3 font-medium">Type</th>
-            <th className="px-5 py-3 font-medium">Rating</th>
-            <th className="px-5 py-3 font-medium">Reviewer</th>
-            <th className="px-5 py-3 font-medium">Due</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onSelect(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <Avatar initials={row.initials} accent={row.accent} />
-                  <div>
-                    <p className="font-semibold text-navy">{row.employeeName}</p>
-                    <p className="text-xs text-muted">
-                      {row.clientCompany ?? "Internal"} · {row.jobTitle}
-                    </p>
-                  </div>
+      <DataTable
+        stickyHeader
+        caption="Appraisals"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[960px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "employee",
+            header: "Employee",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} />
+                <div>
+                  <p className="font-semibold text-navy">{row.employeeName}</p>
+                  <p className="text-xs text-muted">
+                    {row.clientCompany ?? "Internal"} · {row.jobTitle}
+                  </p>
                 </div>
-              </td>
-              <td className="px-5 py-3.5 font-medium text-navy">
-                {row.reference}
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.cycleName}</td>
-              <td className="px-5 py-3.5 text-navy">{row.type}</td>
-              <td className="px-5 py-3.5 font-semibold text-navy">
-                {scoreLabel(row.overallScore)}
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.reviewer}</td>
-              <td className="px-5 py-3.5 text-muted">{row.dueLabel}</td>
-              <td className="px-5 py-3.5">
-                <Pill tone={appraisalStatusTone[row.status]}>{row.status}</Pill>
-              </td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.reference}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            ),
+          },
+          {
+            id: "reference",
+            header: "Reference",
+            className: "font-medium text-navy",
+            cell: (row) => row.reference,
+          },
+          {
+            id: "cycle",
+            header: "Cycle",
+            className: "text-muted",
+            cell: (row) => row.cycleName,
+          },
+          {
+            id: "type",
+            header: "Type",
+            className: "text-navy",
+            cell: (row) => row.type,
+          },
+          {
+            id: "rating",
+            header: "Rating",
+            className: "font-semibold text-navy",
+            cell: (row) => scoreLabel(row.overallScore),
+          },
+          {
+            id: "reviewer",
+            header: "Reviewer",
+            className: "text-muted",
+            cell: (row) => row.reviewer,
+          },
+          {
+            id: "due",
+            header: "Due",
+            className: "text-muted",
+            cell: (row) => row.dueLabel,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={appraisalStatusTone[row.status]}>{row.status}</Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.reference}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -893,12 +911,10 @@ function GoalTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: GoalView[];
   empty: boolean;
   actions: (row: GoalView) => RowActionItem[];
-  onSelect: (row: GoalView) => void;
 }) {
   if (empty) {
     return <EmptyList message="No goals match your filters." />;
@@ -906,61 +922,74 @@ function GoalTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[880px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Employee</th>
-            <th className="px-5 py-3 font-medium">Goal</th>
-            <th className="px-5 py-3 font-medium">Progress</th>
-            <th className="px-5 py-3 font-medium">Owner</th>
-            <th className="px-5 py-3 font-medium">Due</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onSelect(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <Avatar initials={row.initials} accent={row.accent} />
-                  <div>
-                    <p className="font-semibold text-navy">{row.employeeName}</p>
-                    <p className="text-xs text-muted">
-                      {row.clientCompany ?? "Internal"}
-                    </p>
-                  </div>
+      <DataTable
+        stickyHeader
+        caption="Performance goals"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[880px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "employee",
+            header: "Employee",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} />
+                <div>
+                  <p className="font-semibold text-navy">{row.employeeName}</p>
+                  <p className="text-xs text-muted">
+                    {row.clientCompany ?? "Internal"}
+                  </p>
                 </div>
-              </td>
-              <td className="max-w-[280px] truncate px-5 py-3.5 text-navy">
-                {row.title}
-              </td>
-              <td className="px-5 py-3.5">
-                <ProgressBar value={row.progress} />
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.owner}</td>
-              <td className="px-5 py-3.5 text-muted">{row.dueLabel}</td>
-              <td className="px-5 py-3.5">
-                <Pill tone={goalStatusTone[row.status]}>{row.status}</Pill>
-              </td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.title}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            ),
+          },
+          {
+            id: "goal",
+            header: "Goal",
+            className: "max-w-[280px] truncate text-navy",
+            cell: (row) => row.title,
+          },
+          {
+            id: "progress",
+            header: "Progress",
+            cell: (row) => <ProgressBar value={row.progress} />,
+          },
+          {
+            id: "owner",
+            header: "Owner",
+            className: "text-muted",
+            cell: (row) => row.owner,
+          },
+          {
+            id: "due",
+            header: "Due",
+            className: "text-muted",
+            cell: (row) => row.dueLabel,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={goalStatusTone[row.status]}>{row.status}</Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.title}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -969,12 +998,10 @@ function CycleTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: CycleView[];
   empty: boolean;
   actions: (row: CycleView) => RowActionItem[];
-  onSelect: (row: CycleView) => void;
 }) {
   if (empty) {
     return <EmptyList message="No review cycles match your filters." />;
@@ -982,60 +1009,82 @@ function CycleTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[880px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Cycle</th>
-            <th className="px-5 py-3 font-medium">Type</th>
-            <th className="px-5 py-3 font-medium">Period</th>
-            <th className="px-5 py-3 font-medium">Population</th>
-            <th className="px-5 py-3 font-medium">Completion</th>
-            <th className="px-5 py-3 font-medium">Due</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const rate =
-              row.expectedCount > 0
-                ? Math.round((row.completedCount / row.expectedCount) * 100)
-                : 0;
-            return (
-              <tr
-                key={row.id}
-                onClick={() => onSelect(row)}
-                className="cursor-pointer border-t border-border transition hover:bg-surface"
-              >
-                <td className="px-5 py-3.5">
-                  <p className="font-semibold text-navy">{row.name}</p>
-                  <p className="text-xs text-muted">{row.template}</p>
-                </td>
-                <td className="px-5 py-3.5 text-navy">{row.type}</td>
-                <td className="px-5 py-3.5 text-muted">{row.periodLabel}</td>
-                <td className="px-5 py-3.5 text-muted">{row.population}</td>
-                <td className="px-5 py-3.5 font-semibold text-navy">
-                  {row.completedCount}/{row.expectedCount} · {rate}%
-                </td>
-                <td className="px-5 py-3.5 text-muted">{row.dueLabel}</td>
-                <td className="px-5 py-3.5">
-                  <Pill tone={cycleStatusTone[row.status]}>{row.status}</Pill>
-                </td>
-                <td
-                  className="px-5 py-3.5 text-right"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <RowActionsMenu
-                    aria-label={`Actions for ${row.name}`}
-                    widthClassName="w-52"
-                    items={actions(row)}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <DataTable
+        stickyHeader
+        caption="Review cycles"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[880px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "cycle",
+            header: "Cycle",
+            cell: (row) => (
+              <>
+                <p className="font-semibold text-navy">{row.name}</p>
+                <p className="text-xs text-muted">{row.template}</p>
+              </>
+            ),
+          },
+          {
+            id: "type",
+            header: "Type",
+            className: "text-navy",
+            cell: (row) => row.type,
+          },
+          {
+            id: "period",
+            header: "Period",
+            className: "text-muted",
+            cell: (row) => row.periodLabel,
+          },
+          {
+            id: "population",
+            header: "Population",
+            className: "text-muted",
+            cell: (row) => row.population,
+          },
+          {
+            id: "completion",
+            header: "Completion",
+            className: "font-semibold text-navy",
+            cell: (row) => {
+              const rate =
+                row.expectedCount > 0
+                  ? Math.round((row.completedCount / row.expectedCount) * 100)
+                  : 0;
+              return `${row.completedCount}/${row.expectedCount} · ${rate}%`;
+            },
+          },
+          {
+            id: "due",
+            header: "Due",
+            className: "text-muted",
+            cell: (row) => row.dueLabel,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={cycleStatusTone[row.status]}>{row.status}</Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.name}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

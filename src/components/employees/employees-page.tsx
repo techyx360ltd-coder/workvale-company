@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
@@ -7,8 +12,9 @@ import { useCompanySession } from "@/components/dashboard/company-session-provid
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Modal } from "@/components/ui/modal";
+import { Modal, PromptDialog } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { StatCard } from "@/components/ui/stat-card";
@@ -34,7 +40,9 @@ import {
   type EmploymentStatus,
 } from "@/lib/demo-employees";
 import { mapEmployee, toApiEmployeeStatus } from "@/lib/employee-map";
+import { queryKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
 
 const employmentStatusTone: Record<EmploymentStatus, PillTone> = {
   Active: "success",
@@ -58,13 +66,12 @@ export function EmployeesPage() {
 
 function EmployeesPageInner() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { can } = useCompanySession();
   const canCreate = can("employees.create");
   const searchParams = useSearchParams();
   const employeeParam = searchParams.get("employee");
   const { openSidebar } = useDashboardShell();
-  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [quickTab, setQuickTab] = useState<EmployeeQuickTab>("all");
@@ -75,63 +82,53 @@ function EmployeesPageInner() {
   const [department, setDepartment] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [serverTotal, setServerTotal] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [correctionsTarget, setCorrectionsTarget] =
+    useState<EmployeeRecord | null>(null);
+  const [requestingCorrections, setRequestingCorrections] = useState(false);
 
-  async function refresh(targetPage = page, targetLimit = pageSize) {
-    const apiStatus =
+  const pageParams = {
+    page,
+    limit: pageSize,
+    status:
       status !== "all"
         ? (status.toLowerCase() as "active" | "inactive" | "terminated")
         : quickTab === "active"
-          ? "active"
+          ? ("active" as const)
           : quickTab === "inactive"
-            ? "inactive"
-            : undefined;
-    const apiCategory =
+            ? ("inactive" as const)
+            : undefined,
+    category:
       category === "Outsourced"
-        ? "outsourced"
+        ? ("outsourced" as const)
         : category === "Internal"
-          ? "internal"
+          ? ("internal" as const)
           : category === "Candidate"
-            ? "candidate"
-            : undefined;
-    const res = await listEmployeesPage({
-      page: targetPage,
-      limit: targetLimit,
-      status: apiStatus,
-      category: apiCategory,
-      undeployed:
-        deployment === "Undeployed" || quickTab === "undeployed"
-          ? true
-          : undefined,
-      search: search.trim() || undefined,
-    });
-    setEmployees(res.items.map(mapEmployee));
-    setServerTotal(res.meta.total);
-  }
+            ? ("candidate" as const)
+            : undefined,
+    undeployed:
+      deployment === "Undeployed" || quickTab === "undeployed" ? true : undefined,
+    search: search.trim() || undefined,
+  };
+  const employeesQuery = useQuery({
+    queryKey: queryKeys.employees.page(pageParams),
+    queryFn: () => listEmployeesPage(pageParams),
+    placeholderData: keepPreviousData,
+  });
+  const loading = employeesQuery.isPending;
+  const serverTotal = employeesQuery.data?.meta.total ?? 0;
+  const employees = useMemo(
+    () => employeesQuery.data?.items.map(mapEmployee) ?? [],
+    [employeesQuery.data],
+  );
+  useQueryErrorToast(employeesQuery.error, "Unable to load employees");
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      try {
-        await refresh(page, pageSize);
-      } catch (error) {
-        if (!cancelled) {
-          toast.error(
-            "Unable to load employees",
-            error instanceof Error ? error.message : "Please try again.",
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [page, pageSize, search, status, category, deployment, quickTab]);
+  async function refresh() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.employees.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+    ]);
+  }
 
   const clients = useMemo(
     () =>
@@ -569,207 +566,195 @@ function EmployeesPageInner() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[1080px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Employee</th>
-                      <th className="px-5 py-3 font-medium">Employee ID</th>
-                      <th className="px-5 py-3 font-medium">Type</th>
-                      <th className="px-5 py-3 font-medium">Job Title</th>
-                      <th className="px-5 py-3 font-medium">Client Company</th>
-                      <th className="px-5 py-3 font-medium">Department</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paged.map((employee) => (
-                      <tr
-                        key={employee.id}
-                        className="border-t border-border align-top"
+              <DataTable
+                caption="Employees"
+                rows={paged}
+                rowKey={(employee) => employee.id}
+                tableClassName="min-w-[1080px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "employee",
+                    header: "Employee",
+                    cell: (employee) => (
+                      <button
+                        type="button"
+                        onClick={() => openProfile(employee)}
+                        className="flex items-start gap-3 text-left"
                       >
-                        <td className="px-5 py-4">
-                          <button
-                            type="button"
-                            onClick={() => openProfile(employee)}
-                            className="flex items-start gap-3 text-left"
-                          >
-                            <span
-                              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                              style={{ backgroundColor: employee.accent }}
-                            >
-                              {employee.initials}
-                            </span>
-                            <span>
-                              <span className="block font-semibold text-navy">
-                                {fullName(employee)}
-                              </span>
-                              <span className="block text-xs text-muted">
-                                {employee.email}
-                              </span>
-                              <span className="mt-1 block text-xs text-muted">
-                                {employee.workLocation}
-                              </span>
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-5 py-4 font-medium text-navy">
-                          {employee.employeeId}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={employmentCategoryTone[employee.category]}>
-                            {employee.category}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4 text-navy">
-                          {employee.jobTitle}
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {employee.clientCompany ?? (
-                            <span className="text-muted/80">Not deployed</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {employee.department}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={employmentStatusTone[employee.status]}>
-                            {employee.status}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${fullName(employee)}`}
-                            widthClassName="w-52"
-                            items={[
-                              {
-                                label: "View Profile",
-                                onClick: () => openProfile(employee),
-                              },
-                              {
-                                label:
-                                  employee.deploymentState === "Deployed"
-                                    ? "View Deployment"
-                                    : "Deploy Employee",
-                                onClick: () =>
-                                  router.push("/contracts-deployments"),
-                              },
-                              ...(employee.onboardingStatus ===
-                                "pending_onboarding" ||
-                              employee.onboardingStatus === "draft"
-                                ? [
-                                    {
-                                      label: "Send Onboarding Invite",
-                                      onClick: () =>
-                                        void (async () => {
-                                          try {
-                                            const result =
-                                              await sendEmployeeOnboardingInvite(
-                                                employee.id,
-                                              );
-                                            toast.success(
-                                              result.emailSent
-                                                ? "Invite sent"
-                                                : "Invite link ready",
-                                              result.emailSent
-                                                ? fullName(employee)
-                                                : result.inviteUrl,
-                                            );
-                                            await refresh();
-                                          } catch (error) {
-                                            toast.error(
-                                              "Invite failed",
-                                              error instanceof Error
-                                                ? error.message
-                                                : "Please try again.",
-                                            );
-                                          }
-                                        })(),
-                                    },
-                                  ]
-                                : []),
-                              ...(employee.onboardingStatus === "pending_review"
-                                ? [
-                                    {
-                                      label: "Complete Onboarding",
-                                      onClick: () =>
-                                        void (async () => {
-                                          try {
-                                            await completeEmployeeOnboarding(
-                                              employee.id,
-                                            );
-                                            toast.success(
-                                              "Onboarding completed",
-                                              fullName(employee),
-                                            );
-                                            await refresh();
-                                          } catch (error) {
-                                            toast.error(
-                                              "Unable to complete",
-                                              error instanceof Error
-                                                ? error.message
-                                                : "Please try again.",
-                                            );
-                                          }
-                                        })(),
-                                    },
-                                    {
-                                      label: "Request Corrections",
-                                      onClick: () =>
-                                        void (async () => {
-                                          const message = window.prompt(
-                                            "Describe what the employee should correct:",
+                        <span
+                          className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                          style={{ backgroundColor: employee.accent }}
+                        >
+                          {employee.initials}
+                        </span>
+                        <span>
+                          <span className="block font-semibold text-navy">
+                            {fullName(employee)}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {employee.email}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted">
+                            {employee.workLocation}
+                          </span>
+                        </span>
+                      </button>
+                    ),
+                  },
+                  {
+                    id: "employeeId",
+                    header: "Employee ID",
+                    className: "font-medium text-navy",
+                    cell: (employee) => employee.employeeId,
+                  },
+                  {
+                    id: "type",
+                    header: "Type",
+                    cell: (employee) => (
+                      <Pill tone={employmentCategoryTone[employee.category]}>
+                        {employee.category}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "jobTitle",
+                    header: "Job Title",
+                    className: "text-navy",
+                    cell: (employee) => employee.jobTitle,
+                  },
+                  {
+                    id: "clientCompany",
+                    header: "Client Company",
+                    className: "text-muted",
+                    cell: (employee) =>
+                      employee.clientCompany ?? (
+                        <span className="text-muted/80">Not deployed</span>
+                      ),
+                  },
+                  {
+                    id: "department",
+                    header: "Department",
+                    className: "text-muted",
+                    cell: (employee) => employee.department,
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (employee) => (
+                      <Pill tone={employmentStatusTone[employee.status]}>
+                        {employee.status}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (employee) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${fullName(employee)}`}
+                        widthClassName="w-52"
+                        items={[
+                          {
+                            label: "View Profile",
+                            onClick: () => openProfile(employee),
+                          },
+                          {
+                            label:
+                              employee.deploymentState === "Deployed"
+                                ? "View Deployment"
+                                : "Deploy Employee",
+                            onClick: () =>
+                              router.push("/contracts-deployments"),
+                          },
+                          ...(employee.onboardingStatus ===
+                            "pending_onboarding" ||
+                          employee.onboardingStatus === "draft"
+                            ? [
+                                {
+                                  label: "Send Onboarding Invite",
+                                  onClick: () =>
+                                    void (async () => {
+                                      try {
+                                        const result =
+                                          await sendEmployeeOnboardingInvite(
+                                            employee.id,
                                           );
-                                          if (!message?.trim()) return;
-                                          try {
-                                            await requestEmployeeOnboardingCorrections(
-                                              employee.id,
-                                              message.trim(),
-                                            );
-                                            toast.success(
-                                              "Corrections requested",
-                                              "A fresh onboarding invite was sent.",
-                                            );
-                                            await refresh();
-                                          } catch (error) {
-                                            toast.error(
-                                              "Unable to request corrections",
-                                              error instanceof Error
-                                                ? error.message
-                                                : "Please try again.",
-                                            );
-                                          }
-                                        })(),
-                                    },
-                                  ]
-                                : []),
-                              {
-                                label: "Edit Employee",
-                                onClick: () =>
-                                  toast.info(
-                                    "Edit Employee",
-                                    `${fullName(employee)} edit form will be wired next.`,
-                                  ),
-                              },
-                              {
-                                label:
-                                  employee.status === "Active"
-                                    ? "Deactivate Employee"
-                                    : "Reactivate Employee",
-                                tone: "warning",
-                                separatorBefore: true,
-                                onClick: () =>
-                                  void toggleEmployeeStatus(employee),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                                        toast.success(
+                                          result.emailSent
+                                            ? "Invite sent"
+                                            : "Invite link ready",
+                                          result.emailSent
+                                            ? fullName(employee)
+                                            : result.inviteUrl,
+                                        );
+                                        await refresh();
+                                      } catch (error) {
+                                        toast.error(
+                                          "Invite failed",
+                                          error instanceof Error
+                                            ? error.message
+                                            : "Please try again.",
+                                        );
+                                      }
+                                    })(),
+                                },
+                              ]
+                            : []),
+                          ...(employee.onboardingStatus === "pending_review"
+                            ? [
+                                {
+                                  label: "Complete Onboarding",
+                                  onClick: () =>
+                                    void (async () => {
+                                      try {
+                                        await completeEmployeeOnboarding(
+                                          employee.id,
+                                        );
+                                        toast.success(
+                                          "Onboarding completed",
+                                          fullName(employee),
+                                        );
+                                        await refresh();
+                                      } catch (error) {
+                                        toast.error(
+                                          "Unable to complete",
+                                          error instanceof Error
+                                            ? error.message
+                                            : "Please try again.",
+                                        );
+                                      }
+                                    })(),
+                                },
+                                {
+                                  label: "Request Corrections",
+                                  onClick: () => setCorrectionsTarget(employee),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: "Edit Employee",
+                            onClick: () =>
+                              toast.info(
+                                "Edit Employee",
+                                `${fullName(employee)} edit form will be wired next.`,
+                              ),
+                          },
+                          {
+                            label:
+                              employee.status === "Active"
+                                ? "Deactivate Employee"
+                                : "Reactivate Employee",
+                            tone: "warning",
+                            separatorBefore: true,
+                            onClick: () =>
+                              void toggleEmployeeStatus(employee),
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}
@@ -797,6 +782,44 @@ function EmployeesPageInner() {
           employee={profile}
           onClose={() => setProfileId(null)}
           onViewDeployment={() => router.push("/contracts-deployments")}
+        />
+      ) : null}
+
+      {correctionsTarget ? (
+        <PromptDialog
+          title="Request onboarding corrections"
+          description={`Send a note to ${fullName(correctionsTarget)} with a fresh onboarding link.`}
+          label="What should the employee correct?"
+          placeholder="Describe the missing or incorrect details…"
+          confirmLabel="Send request"
+          busyLabel="Sending…"
+          required
+          busy={requestingCorrections}
+          onCancel={() => setCorrectionsTarget(null)}
+          onConfirm={(message) => {
+            void (async () => {
+              setRequestingCorrections(true);
+              try {
+                await requestEmployeeOnboardingCorrections(
+                  correctionsTarget.id,
+                  message,
+                );
+                toast.success(
+                  "Corrections requested",
+                  "A fresh onboarding invite was sent.",
+                );
+                setCorrectionsTarget(null);
+                await refresh();
+              } catch (error) {
+                toast.error(
+                  "Unable to request corrections",
+                  error instanceof Error ? error.message : "Please try again.",
+                );
+              } finally {
+                setRequestingCorrections(false);
+              }
+            })();
+          }}
         />
       ) : null}
     </>

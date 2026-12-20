@@ -10,14 +10,18 @@ import {
   EditClientModal,
 } from "@/components/clients/client-detail-modals";
 import { Topbar } from "@/components/dashboard/topbar";
+import { DataTable } from "@/components/ui/data-table";
+import { ConfirmDialog } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
 import {
+  deleteClientContact,
   getClient,
   listClientContacts,
   listClientContracts,
   listClientInvoices,
   updateClient,
+  type ApiClientContact,
   type ApiClientInvoice,
 } from "@/lib/api";
 import {
@@ -58,6 +62,10 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
   const canEdit = can("clients.update");
   const [editOpen, setEditOpen] = useState(false);
   const [addContactOpen, setAddContactOpen] = useState(false);
+  const [editingContact, setEditingContact] = useState<ApiClientContact | null>(null);
+  const [removingContact, setRemovingContact] = useState<ClientContactView | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [rawContacts, setRawContacts] = useState<ApiClientContact[]>([]);
   const [client, setClient] = useState<ClientRecord | null>(null);
   const [detail, setDetail] = useState<{
     registrationNumber: string;
@@ -95,6 +103,7 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
       createdAt: formatClientDateLabel(row.createdAt),
       updatedAt: formatClientDateLabel(row.updatedAt),
     });
+    setRawContacts(contactRows);
     setContacts(contactRows.map(mapClientContact));
     setContracts(contractRows.map(mapClientContract));
     setInvoices(invoiceData.items);
@@ -341,53 +350,86 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                   No contacts yet for this client.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-[640px] w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-5 py-3 font-medium">Name</th>
-                        <th className="px-5 py-3 font-medium">Title</th>
-                        <th className="px-5 py-3 font-medium">Email</th>
-                        <th className="px-5 py-3 font-medium">Phone</th>
-                        <th className="px-5 py-3 font-medium">Flags</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {contacts.map((contact) => (
-                        <tr
-                          key={contact.id}
-                          className="border-t border-border"
-                        >
-                          <td className="px-5 py-3.5 font-medium text-navy">
-                            {contact.name}
-                          </td>
-                          <td className="px-5 py-3.5 text-muted">
-                            {contact.title}
-                          </td>
-                          <td className="px-5 py-3.5 text-muted">
-                            {contact.email}
-                          </td>
-                          <td className="px-5 py-3.5 text-muted">
-                            {contact.phone}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <div className="flex flex-wrap gap-1.5">
-                              {contact.isPrimary ? (
-                                <Pill tone="success">Primary</Pill>
-                              ) : null}
-                              {contact.isSupervisor ? (
-                                <Pill tone="success">Supervisor</Pill>
-                              ) : null}
-                              {!contact.isPrimary && !contact.isSupervisor ? (
-                                <span className="text-muted">—</span>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  caption="Client contacts"
+                  rows={contacts}
+                  rowKey={(contact) => contact.id}
+                  tableClassName="min-w-[640px] whitespace-nowrap"
+                  columns={[
+                    {
+                      id: "name",
+                      header: "Name",
+                      className: "font-medium text-navy",
+                      cell: (contact) => contact.name,
+                    },
+                    {
+                      id: "title",
+                      header: "Title",
+                      className: "text-muted",
+                      cell: (contact) => contact.title,
+                    },
+                    {
+                      id: "email",
+                      header: "Email",
+                      className: "text-muted",
+                      cell: (contact) => contact.email,
+                    },
+                    {
+                      id: "phone",
+                      header: "Phone",
+                      className: "text-muted",
+                      cell: (contact) => contact.phone,
+                    },
+                    {
+                      id: "flags",
+                      header: "Flags",
+                      cell: (contact) => (
+                        <div className="flex flex-wrap gap-1.5">
+                          {contact.isPrimary ? (
+                            <Pill tone="success">Primary</Pill>
+                          ) : null}
+                          {contact.isSupervisor ? (
+                            <Pill tone="success">Supervisor</Pill>
+                          ) : null}
+                          {!contact.isPrimary && !contact.isSupervisor ? (
+                            <span className="text-muted">—</span>
+                          ) : null}
+                        </div>
+                      ),
+                    },
+                    ...(canEdit
+                      ? [
+                          {
+                            id: "actions",
+                            header: "",
+                            className: "text-right",
+                            cell: (contact: ClientContactView) => (
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingContact(
+                                      rawContacts.find((row) => row.id === contact.id) ?? null,
+                                    )
+                                  }
+                                  className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-navy hover:bg-surface"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRemovingContact(contact)}
+                                  className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-danger hover:bg-surface"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
               )}
             </section>
 
@@ -424,44 +466,56 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                   );
                 }
                 return (
-                  <div className="overflow-x-auto">
-                    <table className="min-w-[720px] w-full text-left text-sm whitespace-nowrap">
-                      <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                        <tr>
-                          <th className="px-5 py-3 font-medium">Invoice</th>
-                          <th className="px-5 py-3 font-medium">Period</th>
-                          <th className="px-5 py-3 font-medium">Status</th>
-                          <th className="px-5 py-3 font-medium">Due</th>
-                          <th className="px-5 py-3 font-medium">Balance</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {openRows.map((row) => (
-                          <tr key={row.id} className="border-t border-border">
-                            <td className="px-5 py-3.5 font-medium text-navy">
-                              {row.invoiceNumber}
-                            </td>
-                            <td className="px-5 py-3.5 text-muted">
-                              {row.periodStart} → {row.periodEnd}
-                            </td>
-                            <td className="px-5 py-3.5 capitalize text-navy">
-                              {row.status.replaceAll("_", " ")}
-                            </td>
-                            <td className="px-5 py-3.5 text-muted">
-                              {row.dueDate || "—"}
-                            </td>
-                            <td className="px-5 py-3.5 font-semibold text-navy">
-                              {row.currency}{" "}
-                              {row.balanceDue.toLocaleString(undefined, {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    caption="Outstanding invoices"
+                    rows={openRows}
+                    rowKey={(row) => row.id}
+                    tableClassName="min-w-[720px] whitespace-nowrap"
+                    columns={[
+                      {
+                        id: "invoice",
+                        header: "Invoice",
+                        className: "font-medium text-navy",
+                        cell: (row) => row.invoiceNumber,
+                      },
+                      {
+                        id: "period",
+                        header: "Period",
+                        className: "text-muted",
+                        cell: (row) => (
+                          <>
+                            {row.periodStart} → {row.periodEnd}
+                          </>
+                        ),
+                      },
+                      {
+                        id: "status",
+                        header: "Status",
+                        className: "capitalize text-navy",
+                        cell: (row) => row.status.replaceAll("_", " "),
+                      },
+                      {
+                        id: "due",
+                        header: "Due",
+                        className: "text-muted",
+                        cell: (row) => row.dueDate || "—",
+                      },
+                      {
+                        id: "balance",
+                        header: "Balance",
+                        className: "font-semibold text-navy",
+                        cell: (row) => (
+                          <>
+                            {row.currency}{" "}
+                            {row.balanceDue.toLocaleString(undefined, {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </>
+                        ),
+                      },
+                    ]}
+                  />
                 );
               })()}
             </section>
@@ -489,53 +543,59 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                   No contracts yet for this client.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-[800px] w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-5 py-3 font-medium">Title</th>
-                        <th className="px-5 py-3 font-medium">Type</th>
-                        <th className="px-5 py-3 font-medium">Status</th>
-                        <th className="px-5 py-3 font-medium">Start</th>
-                        <th className="px-5 py-3 font-medium">End</th>
-                        <th className="px-5 py-3 font-medium">Headcount</th>
-                        <th className="px-5 py-3 font-medium">Fee</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {contracts.map((contract) => (
-                        <tr
-                          key={contract.id}
-                          className="border-t border-border"
-                        >
-                          <td className="px-5 py-3.5 font-medium text-navy">
-                            {contract.title}
-                          </td>
-                          <td className="px-5 py-3.5 text-muted">
-                            {contract.contractType}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy">
-                              {contract.status}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3.5 text-muted">
-                            {contract.startDate}
-                          </td>
-                          <td className="px-5 py-3.5 text-muted">
-                            {contract.endDate}
-                          </td>
-                          <td className="px-5 py-3.5 text-navy">
-                            {contract.employeeCount}
-                          </td>
-                          <td className="px-5 py-3.5 text-navy">
-                            {contract.serviceFee}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  caption="Client contracts"
+                  rows={contracts}
+                  rowKey={(contract) => contract.id}
+                  tableClassName="min-w-[800px] whitespace-nowrap"
+                  columns={[
+                    {
+                      id: "title",
+                      header: "Title",
+                      className: "font-medium text-navy",
+                      cell: (contract) => contract.title,
+                    },
+                    {
+                      id: "type",
+                      header: "Type",
+                      className: "text-muted",
+                      cell: (contract) => contract.contractType,
+                    },
+                    {
+                      id: "status",
+                      header: "Status",
+                      cell: (contract) => (
+                        <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy">
+                          {contract.status}
+                        </span>
+                      ),
+                    },
+                    {
+                      id: "start",
+                      header: "Start",
+                      className: "text-muted",
+                      cell: (contract) => contract.startDate,
+                    },
+                    {
+                      id: "end",
+                      header: "End",
+                      className: "text-muted",
+                      cell: (contract) => contract.endDate,
+                    },
+                    {
+                      id: "headcount",
+                      header: "Headcount",
+                      className: "text-navy",
+                      cell: (contract) => contract.employeeCount,
+                    },
+                    {
+                      id: "fee",
+                      header: "Fee",
+                      className: "text-navy",
+                      cell: (contract) => contract.serviceFee,
+                    },
+                  ]}
+                />
               )}
             </section>
           </>
@@ -566,6 +626,42 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
           clientId={client.id}
           onClose={() => setAddContactOpen(false)}
           onAdded={() => void refresh()}
+        />
+      ) : null}
+      {editingContact && client ? (
+        <AddClientContactModal
+          clientId={client.id}
+          contact={editingContact}
+          onClose={() => setEditingContact(null)}
+          onAdded={() => void refresh()}
+        />
+      ) : null}
+      {removingContact && client ? (
+        <ConfirmDialog
+          title="Remove contact?"
+          description={`${removingContact.name} will be removed from ${client.name}. This cannot be undone.`}
+          confirmLabel="Remove contact"
+          tone="danger"
+          busy={removeBusy}
+          busyLabel="Removing…"
+          onCancel={() => setRemovingContact(null)}
+          onConfirm={() => {
+            const contactId = removingContact.id;
+            setRemoveBusy(true);
+            void deleteClientContact(client.id, contactId)
+              .then(() => {
+                toast.success("Contact removed", removingContact.name);
+                setRemovingContact(null);
+                void refresh();
+              })
+              .catch((err: unknown) => {
+                toast.error(
+                  "Unable to remove contact",
+                  err instanceof Error ? err.message : "Please try again.",
+                );
+              })
+              .finally(() => setRemoveBusy(false));
+          }}
         />
       ) : null}
     </>

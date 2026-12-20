@@ -7,6 +7,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import {
@@ -408,73 +409,88 @@ export function EmployeeRequestsPage() {
             </div>
           ) : (
             <div className="max-h-[34rem] min-w-0 overflow-auto">
-              <table className="w-full min-w-[920px] text-left text-sm whitespace-nowrap">
-                <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-5 py-3 font-medium">Employee</th>
-                    <th className="px-5 py-3 font-medium">Reference</th>
-                    <th className="px-5 py-3 font-medium">Type</th>
-                    <th className="px-5 py-3 font-medium">Subject</th>
-                    <th className="px-5 py-3 font-medium">Submitted</th>
-                    <th className="px-5 py-3 font-medium">Priority</th>
-                    <th className="px-5 py-3 font-medium">Status</th>
-                    <th className="px-5 py-3 text-right font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => setDetailId(row.id)}
-                      className="cursor-pointer border-t border-border transition hover:bg-surface"
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <Avatar initials={row.initials} accent={row.accent} />
-                          <div className="min-w-0">
-                            <p className="font-semibold text-navy">
-                              {row.employeeName}
-                            </p>
-                            <p className="text-xs text-muted">
-                              {row.employeeNumber}
-                            </p>
-                          </div>
+              <DataTable
+                stickyHeader
+                caption="Employee requests"
+                rows={filtered}
+                rowKey={(row) => row.id}
+                tableClassName="min-w-[920px] whitespace-nowrap"
+                rowClassName="transition hover:bg-surface"
+                columns={[
+                  {
+                    id: "employee",
+                    header: "Employee",
+                    cell: (row) => (
+                      <div className="flex items-center gap-3">
+                        <Avatar initials={row.initials} accent={row.accent} />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-navy">
+                            {row.employeeName}
+                          </p>
+                          <p className="text-xs text-muted">
+                            {row.employeeNumber}
+                          </p>
                         </div>
-                      </td>
-                      <td className="px-5 py-3.5 font-medium text-navy">
-                        {row.reference}
-                      </td>
-                      <td className="px-5 py-3.5 text-navy">{row.type}</td>
-                      <td className="max-w-[240px] truncate px-5 py-3.5 text-muted">
-                        {row.subject}
-                      </td>
-                      <td className="px-5 py-3.5 text-muted">
-                        {row.submittedLabel}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <Pill tone={requestPriorityTone[row.priority]}>
-                          {row.priority}
-                        </Pill>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <Pill tone={requestStatusTone[row.status]}>
-                          {row.status}
-                        </Pill>
-                      </td>
-                      <td
-                        className="px-5 py-3.5 text-right"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <RowActionsMenu
-                          aria-label={`Actions for ${row.reference}`}
-                          widthClassName="w-52"
-                          items={rowActions(row)}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                    ),
+                  },
+                  {
+                    id: "reference",
+                    header: "Reference",
+                    className: "font-medium text-navy",
+                    cell: (row) => row.reference,
+                  },
+                  {
+                    id: "type",
+                    header: "Type",
+                    className: "text-navy",
+                    cell: (row) => row.type,
+                  },
+                  {
+                    id: "subject",
+                    header: "Subject",
+                    className: "max-w-[240px] truncate text-muted",
+                    cell: (row) => row.subject,
+                  },
+                  {
+                    id: "submitted",
+                    header: "Submitted",
+                    className: "text-muted",
+                    cell: (row) => row.submittedLabel,
+                  },
+                  {
+                    id: "priority",
+                    header: "Priority",
+                    cell: (row) => (
+                      <Pill tone={requestPriorityTone[row.priority]}>
+                        {row.priority}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (row) => (
+                      <Pill tone={requestStatusTone[row.status]}>
+                        {row.status}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    className: "text-right",
+                    headerClassName: "text-right",
+                    cell: (row) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${row.reference}`}
+                        widthClassName="w-52"
+                        items={rowActions(row)}
+                      />
+                    ),
+                  },
+                ]}
+              />
             </div>
           )}
         </section>

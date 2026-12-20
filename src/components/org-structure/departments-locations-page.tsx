@@ -17,6 +17,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -494,86 +495,96 @@ export function DepartmentsLocationsPage() {
             />
           ) : tab === "departments" ? (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[960px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Department</th>
-                      <th className="px-5 py-3 font-medium">Code</th>
-                      <th className="px-5 py-3 font-medium">Scope</th>
-                      <th className="px-5 py-3 font-medium">Client Company</th>
-                      <th className="px-5 py-3 font-medium">Employees</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagedDepartments.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="border-t border-border align-top"
+              <DataTable
+                caption="Departments"
+                rows={pagedDepartments}
+                rowKey={(row) => row.id}
+                tableClassName="min-w-[960px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "department",
+                    header: "Department",
+                    cell: (row) => (
+                      <button
+                        type="button"
+                        onClick={() => setEditingDepartment(row)}
+                        className="text-left"
                       >
-                        <td className="px-5 py-4">
-                          <button
-                            type="button"
-                            onClick={() => setEditingDepartment(row)}
-                            className="text-left"
-                          >
-                            <span className="block font-semibold text-navy">
-                              {row.name}
-                            </span>
-                            <span className="mt-1 block text-xs text-muted">
-                              Added {row.createdAt}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-5 py-4 font-medium text-navy">
-                          {row.code}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={scopeTone[row.scope]}>{row.scope}</Pill>
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {row.clientCompany ?? (
-                            <span className="text-muted/80">Internal</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-4 font-medium text-navy">
-                          {row.employeeCount.toLocaleString()}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={statusTone[row.status]}>{row.status}</Pill>
-                        </td>
-                        <td className="px-5 py-4">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${row.name}`}
-                            widthClassName="w-48"
-                            items={[
-                              {
-                                label: "View Department",
-                                onClick: () => setEditingDepartment(row),
-                              },
-                              {
-                                label: "Edit Department",
-                                onClick: () => setEditingDepartment(row),
-                              },
-                              {
-                                label:
-                                  row.status === "Active"
-                                    ? "Deactivate"
-                                    : "Reactivate",
-                                tone: "warning",
-                                separatorBefore: true,
-                                onClick: () => void toggleDepartmentStatus(row),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        <span className="block font-semibold text-navy">
+                          {row.name}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted">
+                          Added {row.createdAt}
+                        </span>
+                      </button>
+                    ),
+                  },
+                  {
+                    id: "code",
+                    header: "Code",
+                    className: "font-medium text-navy",
+                    cell: (row) => row.code,
+                  },
+                  {
+                    id: "scope",
+                    header: "Scope",
+                    cell: (row) => (
+                      <Pill tone={scopeTone[row.scope]}>{row.scope}</Pill>
+                    ),
+                  },
+                  {
+                    id: "client",
+                    header: "Client Company",
+                    className: "text-muted",
+                    cell: (row) =>
+                      row.clientCompany ?? (
+                        <span className="text-muted/80">Internal</span>
+                      ),
+                  },
+                  {
+                    id: "employees",
+                    header: "Employees",
+                    className: "font-medium text-navy",
+                    cell: (row) => row.employeeCount.toLocaleString(),
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (row) => (
+                      <Pill tone={statusTone[row.status]}>{row.status}</Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (row) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${row.name}`}
+                        widthClassName="w-48"
+                        items={[
+                          {
+                            label: "View Department",
+                            onClick: () => setEditingDepartment(row),
+                          },
+                          {
+                            label: "Edit Department",
+                            onClick: () => setEditingDepartment(row),
+                          },
+                          {
+                            label:
+                              row.status === "Active"
+                                ? "Deactivate"
+                                : "Reactivate",
+                            tone: "warning",
+                            separatorBefore: true,
+                            onClick: () => void toggleDepartmentStatus(row),
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}
@@ -588,91 +599,103 @@ export function DepartmentsLocationsPage() {
             </>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[1080px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Location</th>
-                      <th className="px-5 py-3 font-medium">Code</th>
-                      <th className="px-5 py-3 font-medium">City / State</th>
-                      <th className="px-5 py-3 font-medium">Scope</th>
-                      <th className="px-5 py-3 font-medium">Client Company</th>
-                      <th className="px-5 py-3 font-medium">Employees</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagedLocations.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="border-t border-border align-top"
+              <DataTable
+                caption="Locations"
+                rows={pagedLocations}
+                rowKey={(row) => row.id}
+                tableClassName="min-w-[1080px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "location",
+                    header: "Location",
+                    cell: (row) => (
+                      <button
+                        type="button"
+                        onClick={() => setEditingLocation(row)}
+                        className="max-w-[280px] text-left whitespace-normal"
                       >
-                        <td className="px-5 py-4">
-                          <button
-                            type="button"
-                            onClick={() => setEditingLocation(row)}
-                            className="max-w-[280px] text-left whitespace-normal"
-                          >
-                            <span className="block font-semibold text-navy">
-                              {row.name}
-                            </span>
-                            <span className="mt-1 block text-xs text-muted">
-                              {row.address || "No address set"}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-5 py-4 font-medium text-navy">
-                          {row.code}
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {[row.city, row.state].filter(Boolean).join(", ") ||
-                            "—"}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={scopeTone[row.scope]}>{row.scope}</Pill>
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {row.clientCompany ?? (
-                            <span className="text-muted/80">Internal</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-4 font-medium text-navy">
-                          {row.employeeCount.toLocaleString()}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={statusTone[row.status]}>{row.status}</Pill>
-                        </td>
-                        <td className="px-5 py-4">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${row.name}`}
-                            widthClassName="w-48"
-                            items={[
-                              {
-                                label: "View Location",
-                                onClick: () => setEditingLocation(row),
-                              },
-                              {
-                                label: "Edit Location",
-                                onClick: () => setEditingLocation(row),
-                              },
-                              {
-                                label:
-                                  row.status === "Active"
-                                    ? "Deactivate"
-                                    : "Reactivate",
-                                tone: "warning",
-                                separatorBefore: true,
-                                onClick: () => void toggleLocationStatus(row),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        <span className="block font-semibold text-navy">
+                          {row.name}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted">
+                          {row.address || "No address set"}
+                        </span>
+                      </button>
+                    ),
+                  },
+                  {
+                    id: "code",
+                    header: "Code",
+                    className: "font-medium text-navy",
+                    cell: (row) => row.code,
+                  },
+                  {
+                    id: "cityState",
+                    header: "City / State",
+                    className: "text-muted",
+                    cell: (row) =>
+                      [row.city, row.state].filter(Boolean).join(", ") || "—",
+                  },
+                  {
+                    id: "scope",
+                    header: "Scope",
+                    cell: (row) => (
+                      <Pill tone={scopeTone[row.scope]}>{row.scope}</Pill>
+                    ),
+                  },
+                  {
+                    id: "client",
+                    header: "Client Company",
+                    className: "text-muted",
+                    cell: (row) =>
+                      row.clientCompany ?? (
+                        <span className="text-muted/80">Internal</span>
+                      ),
+                  },
+                  {
+                    id: "employees",
+                    header: "Employees",
+                    className: "font-medium text-navy",
+                    cell: (row) => row.employeeCount.toLocaleString(),
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (row) => (
+                      <Pill tone={statusTone[row.status]}>{row.status}</Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (row) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${row.name}`}
+                        widthClassName="w-48"
+                        items={[
+                          {
+                            label: "View Location",
+                            onClick: () => setEditingLocation(row),
+                          },
+                          {
+                            label: "Edit Location",
+                            onClick: () => setEditingLocation(row),
+                          },
+                          {
+                            label:
+                              row.status === "Active"
+                                ? "Deactivate"
+                                : "Reactivate",
+                            tone: "warning",
+                            separatorBefore: true,
+                            onClick: () => void toggleLocationStatus(row),
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}

@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Modal } from "@/components/ui/modal";
+import { ConfirmDialog, Modal, PromptDialog } from "@/components/ui/modal";
 import { StatCard } from "@/components/ui/stat-card";
 import {
   RowActionsMenu,
@@ -59,6 +60,10 @@ export function PayrollPeriodsPanel() {
   });
   const [compose, setCompose] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ApiPayrollPeriod | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
 
   const refresh = useCallback(async () => {
     const data = await listPayrollPeriods();
@@ -119,20 +124,7 @@ export function PayrollPeriodsPanel() {
       items.push({
         label: "Delete",
         tone: "danger",
-        onClick: async () => {
-          if (!window.confirm(`Delete period “${row.name}”?`)) return;
-          try {
-            await deletePayrollPeriod(row.id);
-            toast.success("Period deleted");
-            if (selectedId === row.id) setSelectedId(null);
-            await refresh();
-          } catch (error) {
-            toast.error(
-              "Delete failed",
-              error instanceof Error ? error.message : "Please try again.",
-            );
-          }
-        },
+        onClick: () => setDeleteTarget(row),
       });
     }
     return items;
@@ -188,65 +180,85 @@ export function PayrollPeriodsPanel() {
             onAction={() => setCompose(true)}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-[920px] w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Period</th>
-                  <th className="px-5 py-3 font-medium">Range</th>
-                  <th className="px-5 py-3 font-medium">Population</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">People</th>
-                  <th className="px-5 py-3 font-medium">Net</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((row) => (
-                  <tr key={row.id} className="border-t border-border">
-                    <td className="px-5 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(row.id)}
-                        className="text-left font-semibold text-navy hover:text-primary"
-                      >
-                        {row.name}
-                      </button>
-                      {row.warningCount > 0 ? (
-                        <p className="text-xs text-warning">
-                          {row.warningCount} warning
-                          {row.warningCount === 1 ? "" : "s"}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td className="px-5 py-3.5 text-muted">
-                      {row.startDate} → {row.endDate}
-                    </td>
-                    <td className="px-5 py-3.5 capitalize text-navy">
-                      {row.population}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <StatusPill status={row.status} />
-                    </td>
-                    <td className="px-5 py-3.5 text-navy">
-                      {row.includedCount}/{row.employeeCount || "—"}
-                    </td>
-                    <td className="px-5 py-3.5 font-semibold text-navy">
-                      {row.generatedAt
-                        ? formatMoney(row.totals.net, row.currency)
-                        : "—"}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <RowActionsMenu
-                        aria-label={`Actions for ${row.name}`}
-                        items={actions(row)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Payroll periods"
+            rows={items}
+            rowKey={(row) => row.id}
+            tableClassName="min-w-[920px] whitespace-nowrap"
+            columns={[
+              {
+                id: "period",
+                header: "Period",
+                cell: (row) => (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(row.id)}
+                      className="text-left font-semibold text-navy hover:text-primary"
+                    >
+                      {row.name}
+                    </button>
+                    {row.warningCount > 0 ? (
+                      <p className="text-xs text-warning">
+                        {row.warningCount} warning
+                        {row.warningCount === 1 ? "" : "s"}
+                      </p>
+                    ) : null}
+                  </>
+                ),
+              },
+              {
+                id: "range",
+                header: "Range",
+                className: "text-muted",
+                cell: (row) => (
+                  <>
+                    {row.startDate} → {row.endDate}
+                  </>
+                ),
+              },
+              {
+                id: "population",
+                header: "Population",
+                className: "capitalize text-navy",
+                cell: (row) => row.population,
+              },
+              {
+                id: "status",
+                header: "Status",
+                cell: (row) => <StatusPill status={row.status} />,
+              },
+              {
+                id: "people",
+                header: "People",
+                className: "text-navy",
+                cell: (row) => (
+                  <>
+                    {row.includedCount}/{row.employeeCount || "—"}
+                  </>
+                ),
+              },
+              {
+                id: "net",
+                header: "Net",
+                className: "font-semibold text-navy",
+                cell: (row) =>
+                  row.generatedAt
+                    ? formatMoney(row.totals.net, row.currency)
+                    : "—",
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                cell: (row) => (
+                  <RowActionsMenu
+                    aria-label={`Actions for ${row.name}`}
+                    items={actions(row)}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
       </section>
 
@@ -257,6 +269,37 @@ export function PayrollPeriodsPanel() {
             setCompose(false);
             await refresh();
             setSelectedId(period.id);
+          }}
+        />
+      ) : null}
+
+      {deleteTarget ? (
+        <ConfirmDialog
+          title={`Delete period “${deleteTarget.name}”?`}
+          description="This permanently removes the payroll period and its draft records."
+          confirmLabel="Delete"
+          busyLabel="Deleting…"
+          tone="danger"
+          busy={deleting}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            void (async () => {
+              setDeleting(true);
+              try {
+                await deletePayrollPeriod(deleteTarget.id);
+                toast.success("Period deleted");
+                if (selectedId === deleteTarget.id) setSelectedId(null);
+                setDeleteTarget(null);
+                await refresh();
+              } catch (error) {
+                toast.error(
+                  "Delete failed",
+                  error instanceof Error ? error.message : "Please try again.",
+                );
+              } finally {
+                setDeleting(false);
+              }
+            })();
           }}
         />
       ) : null}
@@ -402,14 +445,22 @@ function PeriodDetail({
     }
   }
 
-  async function onApprove() {
+  const [periodDialog, setPeriodDialog] = useState<
+    "approve" | "reject" | "lock" | null
+  >(null);
+
+  function onApprove() {
+    setPeriodDialog("approve");
+  }
+
+  async function confirmApprove(note: string) {
     setActing(true);
     try {
-      const note = window.prompt("Approval note (optional)") ?? undefined;
       await approvePayrollPeriod(periodId, {
-        note: note?.trim() || undefined,
+        note: note || undefined,
       });
       toast.success("Approval recorded");
+      setPeriodDialog(null);
       await refresh();
       await onChanged();
     } catch (error) {
@@ -422,16 +473,16 @@ function PeriodDetail({
     }
   }
 
-  async function onReject() {
-    const note = window.prompt("Rejection reason (required)");
-    if (!note || note.trim().length < 3) {
-      toast.error("Rejection reason required");
-      return;
-    }
+  function onReject() {
+    setPeriodDialog("reject");
+  }
+
+  async function confirmReject(note: string) {
     setActing(true);
     try {
-      await rejectPayrollPeriod(periodId, { note: note.trim() });
+      await rejectPayrollPeriod(periodId, { note });
       toast.success("Rejected — back in review");
+      setPeriodDialog(null);
       await refresh();
       await onChanged();
     } catch (error) {
@@ -469,14 +520,11 @@ function PeriodDetail({
     }
   }
 
-  async function onLock() {
-    if (
-      !window.confirm(
-        "Lock this period? Payslips will be frozen and payroll lines can no longer be edited.",
-      )
-    ) {
-      return;
-    }
+  function onLock() {
+    setPeriodDialog("lock");
+  }
+
+  async function confirmLock() {
     setActing(true);
     try {
       const result = await lockPayrollPeriod(periodId);
@@ -486,6 +534,7 @@ function PeriodDetail({
           ? `${result.payslipsCreated} payslip(s) created`
           : "Locked",
       );
+      setPeriodDialog(null);
       await refresh();
       await onChanged();
     } catch (error) {
@@ -690,45 +739,51 @@ function PeriodDetail({
               Frozen snapshots for print and employee self-service.
             </p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-[720px] w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Number</th>
-                  <th className="px-5 py-3 font-medium">Employee</th>
-                  <th className="px-5 py-3 font-medium">Net</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payslips.map((row) => (
-                  <tr key={row.id} className="border-t border-border">
-                    <td className="px-5 py-3.5 font-medium text-navy">
-                      {row.number}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-navy">
-                        {row.employeeName}
-                      </p>
-                      <p className="text-xs text-muted">{row.employeeNumber}</p>
-                    </td>
-                    <td className="px-5 py-3.5 font-semibold text-navy">
-                      {formatMoney(row.netPay, row.currency)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => void openPayslip(row.id)}
-                        className="text-sm font-semibold text-primary hover:underline"
-                      >
-                        View / print
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Payslips"
+            rows={payslips}
+            rowKey={(row) => row.id}
+            tableClassName="min-w-[720px] whitespace-nowrap"
+            columns={[
+              {
+                id: "number",
+                header: "Number",
+                className: "font-medium text-navy",
+                cell: (row) => row.number,
+              },
+              {
+                id: "employee",
+                header: "Employee",
+                cell: (row) => (
+                  <>
+                    <p className="font-semibold text-navy">
+                      {row.employeeName}
+                    </p>
+                    <p className="text-xs text-muted">{row.employeeNumber}</p>
+                  </>
+                ),
+              },
+              {
+                id: "net",
+                header: "Net",
+                className: "font-semibold text-navy",
+                cell: (row) => formatMoney(row.netPay, row.currency),
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                cell: (row) => (
+                  <button
+                    type="button"
+                    onClick={() => void openPayslip(row.id)}
+                    className="text-sm font-semibold text-primary hover:underline"
+                  >
+                    View / print
+                  </button>
+                ),
+              },
+            ]}
+          />
         </section>
       ) : null}
 
@@ -1032,6 +1087,49 @@ function PeriodDetail({
           onClose={() => setActivePayslip(null)}
         />
       ) : null}
+
+      {periodDialog === "approve" ? (
+        <PromptDialog
+          title="Approve payroll period"
+          label="Approval note (optional)"
+          placeholder="Add an optional note for the audit trail…"
+          confirmLabel="Approve"
+          busyLabel="Approving…"
+          busy={acting}
+          onCancel={() => setPeriodDialog(null)}
+          onConfirm={(note) => void confirmApprove(note)}
+        />
+      ) : null}
+
+      {periodDialog === "reject" ? (
+        <PromptDialog
+          title="Reject payroll period"
+          description="This returns the period to review so adjustments can be made."
+          label="Rejection reason"
+          placeholder="Explain why this period is being rejected…"
+          confirmLabel="Reject"
+          busyLabel="Rejecting…"
+          tone="danger"
+          required
+          minLength={3}
+          busy={acting}
+          onCancel={() => setPeriodDialog(null)}
+          onConfirm={(note) => void confirmReject(note)}
+        />
+      ) : null}
+
+      {periodDialog === "lock" ? (
+        <ConfirmDialog
+          title="Lock this payroll period?"
+          description="Payslips will be frozen and payroll lines can no longer be edited."
+          confirmLabel="Lock period"
+          busyLabel="Locking…"
+          tone="danger"
+          busy={acting}
+          onCancel={() => setPeriodDialog(null)}
+          onConfirm={() => void confirmLock()}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1258,24 +1356,22 @@ function RecordDetailModal({
     }
   }
 
-  async function toggleStatus() {
+  const [toggleReasonOpen, setToggleReasonOpen] = useState(false);
+
+  function toggleStatus() {
+    setToggleReasonOpen(true);
+  }
+
+  async function confirmToggleStatus(promptReason: string) {
     const next = record.status === "excluded" ? "included" : "excluded";
-    const promptReason = window.prompt(
-      next === "excluded"
-        ? "Reason for excluding this employee from the run"
-        : "Reason for including this employee again",
-    );
-    if (!promptReason || promptReason.trim().length < 3) {
-      toast.error("Reason required");
-      return;
-    }
     setSaving(true);
     try {
       await setPayrollPeriodRecordStatus(periodId, record.id, {
         status: next,
-        reason: promptReason.trim(),
+        reason: promptReason,
       });
       toast.success(next === "excluded" ? "Excluded" : "Included");
+      setToggleReasonOpen(false);
       await onChanged();
     } catch (error) {
       toast.error(
@@ -1571,6 +1667,29 @@ function RecordDetailModal({
             ]}
           />
         </div>
+      ) : null}
+      {toggleReasonOpen ? (
+        <PromptDialog
+          title={
+            record.status === "excluded"
+              ? "Include employee in run"
+              : "Exclude employee from run"
+          }
+          label={
+            record.status === "excluded"
+              ? "Reason for including this employee again"
+              : "Reason for excluding this employee from the run"
+          }
+          placeholder="Enter a brief reason (at least 3 characters)…"
+          confirmLabel={record.status === "excluded" ? "Include" : "Exclude"}
+          busyLabel="Updating…"
+          tone={record.status === "excluded" ? "primary" : "danger"}
+          required
+          minLength={3}
+          busy={saving}
+          onCancel={() => setToggleReasonOpen(false)}
+          onConfirm={(reason) => void confirmToggleStatus(reason)}
+        />
       ) : null}
     </Modal>
   );

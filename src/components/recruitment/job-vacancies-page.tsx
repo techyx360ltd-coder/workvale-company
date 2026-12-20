@@ -7,6 +7,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import {
@@ -562,14 +563,12 @@ export function JobVacanciesPage() {
               rows={pagedVacancies}
               empty={filteredVacancies.length === 0}
               actions={vacancyActions}
-              onSelect={setDetailVacancy}
             />
           ) : (
             <PipelineTable
               rows={pagedPipeline}
               empty={filteredPipeline.length === 0}
               actions={pipelineActions}
-              onSelect={setDetailCandidate}
             />
           )}
 
@@ -639,12 +638,10 @@ function VacancyTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: JobVacancy[];
   empty: boolean;
   actions: (row: JobVacancy) => RowActionItem[];
-  onSelect: (row: JobVacancy) => void;
 }) {
   if (empty) {
     return <EmptyList message="No vacancies match your filters." />;
@@ -652,61 +649,82 @@ function VacancyTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[960px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Role</th>
-            <th className="px-5 py-3 font-medium">Reference</th>
-            <th className="px-5 py-3 font-medium">Assignment</th>
-            <th className="px-5 py-3 font-medium">Slots</th>
-            <th className="px-5 py-3 font-medium">Applicants</th>
-            <th className="px-5 py-3 font-medium">Recruiter</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onSelect(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
+      <DataTable
+        stickyHeader
+        caption="Job vacancies"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[960px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "role",
+            header: "Role",
+            cell: (row) => (
+              <>
                 <p className="font-semibold text-navy">{row.title}</p>
                 <p className="text-xs text-muted">
                   {row.employmentType} · {row.department}
                 </p>
-              </td>
-              <td className="px-5 py-3.5 font-medium text-navy">
-                {row.reference}
-              </td>
-              <td className="px-5 py-3.5">
+              </>
+            ),
+          },
+          {
+            id: "reference",
+            header: "Reference",
+            className: "font-medium text-navy",
+            cell: (row) => row.reference,
+          },
+          {
+            id: "assignment",
+            header: "Assignment",
+            cell: (row) => (
+              <>
                 <p className="text-navy">{row.clientCompany ?? "Internal"}</p>
                 <p className="text-xs text-muted">{row.workLocation}</p>
-              </td>
-              <td className="px-5 py-3.5 font-semibold text-navy">
-                {row.filled}/{row.openings}
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.applicants}</td>
-              <td className="px-5 py-3.5 text-muted">{row.recruiter}</td>
-              <td className="px-5 py-3.5">
-                <Pill tone={vacancyStatusTone[row.status]}>{row.status}</Pill>
-              </td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.reference}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </>
+            ),
+          },
+          {
+            id: "slots",
+            header: "Slots",
+            className: "font-semibold text-navy",
+            cell: (row) => `${row.filled}/${row.openings}`,
+          },
+          {
+            id: "applicants",
+            header: "Applicants",
+            className: "text-muted",
+            cell: (row) => row.applicants,
+          },
+          {
+            id: "recruiter",
+            header: "Recruiter",
+            className: "text-muted",
+            cell: (row) => row.recruiter,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={vacancyStatusTone[row.status]}>{row.status}</Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.reference}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -715,12 +733,10 @@ function PipelineTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: PipelineCandidate[];
   empty: boolean;
   actions: (row: PipelineCandidate) => RowActionItem[];
-  onSelect: (row: PipelineCandidate) => void;
 }) {
   if (empty) {
     return <EmptyList message="No pipeline records match your filters." />;
@@ -728,59 +744,75 @@ function PipelineTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[920px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Candidate</th>
-            <th className="px-5 py-3 font-medium">Vacancy</th>
-            <th className="px-5 py-3 font-medium">Stage</th>
-            <th className="px-5 py-3 font-medium">Source</th>
-            <th className="px-5 py-3 font-medium">Score</th>
-            <th className="px-5 py-3 font-medium">Last activity</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onSelect(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <Avatar initials={row.initials} accent={row.accent} />
-                  <div>
-                    <p className="font-semibold text-navy">{row.candidateName}</p>
-                    <p className="text-xs text-muted">
-                      {row.clientCompany ?? "Internal"}
-                    </p>
-                  </div>
+      <DataTable
+        stickyHeader
+        caption="Recruitment pipeline"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[920px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "candidate",
+            header: "Candidate",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} />
+                <div>
+                  <p className="font-semibold text-navy">{row.candidateName}</p>
+                  <p className="text-xs text-muted">
+                    {row.clientCompany ?? "Internal"}
+                  </p>
                 </div>
-              </td>
-              <td className="px-5 py-3.5 text-navy">{row.vacancyTitle}</td>
-              <td className="px-5 py-3.5">
-                <Pill tone={stageTone[row.stage]}>{row.stage}</Pill>
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.source}</td>
-              <td className="px-5 py-3.5 font-semibold text-navy">
-                {row.score != null ? row.score : "—"}
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.lastActivityLabel}</td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.candidateName}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            ),
+          },
+          {
+            id: "vacancy",
+            header: "Vacancy",
+            className: "text-navy",
+            cell: (row) => row.vacancyTitle,
+          },
+          {
+            id: "stage",
+            header: "Stage",
+            cell: (row) => (
+              <Pill tone={stageTone[row.stage]}>{row.stage}</Pill>
+            ),
+          },
+          {
+            id: "source",
+            header: "Source",
+            className: "text-muted",
+            cell: (row) => row.source,
+          },
+          {
+            id: "score",
+            header: "Score",
+            className: "font-semibold text-navy",
+            cell: (row) => (row.score != null ? row.score : "—"),
+          },
+          {
+            id: "lastActivity",
+            header: "Last activity",
+            className: "text-muted",
+            cell: (row) => row.lastActivityLabel,
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.candidateName}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

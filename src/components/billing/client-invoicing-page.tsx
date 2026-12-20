@@ -11,6 +11,7 @@ import { useCompanySession } from "@/components/dashboard/company-session-provid
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -343,64 +344,72 @@ export function ClientInvoicingPage() {
                   onAction={() => setCreateOpen(true)}
                 />
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-[900px] w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-5 py-3 font-semibold">Invoice</th>
-                        <th className="px-5 py-3 font-semibold">Client</th>
-                        <th className="px-5 py-3 font-semibold">Period</th>
-                        <th className="px-5 py-3 font-semibold">Status</th>
-                        <th className="px-5 py-3 text-right font-semibold">
-                          Total
-                        </th>
-                        <th className="px-5 py-3 text-right font-semibold">
-                          Balance
-                        </th>
-                        <th className="px-5 py-3 text-right font-semibold">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((row) => (
-                        <tr
-                          key={row.id}
-                          className="border-t border-border/80 hover:bg-surface/60"
+                <DataTable
+                  caption="Client invoices"
+                  rows={items}
+                  rowKey={(row) => row.id}
+                  tableClassName="min-w-[900px] whitespace-nowrap"
+                  rowClassName="hover:bg-surface/60"
+                  columns={[
+                    {
+                      id: "invoice",
+                      header: "Invoice",
+                      className: "font-semibold text-navy",
+                      cell: (row) => row.invoiceNumber,
+                    },
+                    {
+                      id: "client",
+                      header: "Client",
+                      className: "text-navy",
+                      cell: (row) => row.clientName || "—",
+                    },
+                    {
+                      id: "period",
+                      header: "Period",
+                      className: "text-muted",
+                      cell: (row) => (
+                        <>
+                          {row.periodStart} → {row.periodEnd}
+                        </>
+                      ),
+                    },
+                    {
+                      id: "status",
+                      header: "Status",
+                      cell: (row) => <StatusPill status={row.status} />,
+                    },
+                    {
+                      id: "total",
+                      header: "Total",
+                      headerClassName: "text-right",
+                      className: "text-right font-semibold text-navy",
+                      cell: (row) => money(row.currency, row.totalAmount),
+                    },
+                    {
+                      id: "balance",
+                      header: "Balance",
+                      headerClassName: "text-right",
+                      className: "text-right text-navy",
+                      cell: (row) => money(row.currency, row.balanceDue),
+                    },
+                    {
+                      id: "actions",
+                      header: "Actions",
+                      headerClassName: "text-right",
+                      className: "text-right",
+                      cell: (row) => (
+                        <button
+                          type="button"
+                          disabled={openingId === row.id}
+                          onClick={() => void openDetail(row.id)}
+                          className="rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
                         >
-                          <td className="px-5 py-3 font-semibold text-navy">
-                            {row.invoiceNumber}
-                          </td>
-                          <td className="px-5 py-3 text-navy">
-                            {row.clientName || "—"}
-                          </td>
-                          <td className="px-5 py-3 text-muted">
-                            {row.periodStart} → {row.periodEnd}
-                          </td>
-                          <td className="px-5 py-3">
-                            <StatusPill status={row.status} />
-                          </td>
-                          <td className="px-5 py-3 text-right font-semibold text-navy">
-                            {money(row.currency, row.totalAmount)}
-                          </td>
-                          <td className="px-5 py-3 text-right text-navy">
-                            {money(row.currency, row.balanceDue)}
-                          </td>
-                          <td className="px-5 py-3 text-right">
-                            <button
-                              type="button"
-                              disabled={openingId === row.id}
-                              onClick={() => void openDetail(row.id)}
-                              className="rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-                            >
-                              {openingId === row.id ? "Opening…" : "Open"}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          {openingId === row.id ? "Opening…" : "Open"}
+                        </button>
+                      ),
+                    },
+                  ]}
+                />
               )}
             </section>
           </>

@@ -1,25 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   DeploymentBars,
   EmploymentDonut,
 } from "@/components/dashboard/charts";
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
+import { DataTable } from "@/components/ui/data-table";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
-import {
-  getDashboardSummary,
-  listClients,
-  type ApiClient,
-  type ApiDashboardSummary,
-} from "@/lib/api";
+import { getDashboardSummary, listClients, type ApiClient } from "@/lib/api";
 import { organisationLabel } from "@/lib/company-session";
 import { greetingForNow } from "@/lib/greeting";
 import { formatCompactMoney, formatMoney } from "@/lib/money";
-import { useLiveRefresh } from "@/lib/use-live-refresh";
+import { queryKeys } from "@/lib/query-keys";
+import { useLiveInvalidation } from "@/lib/use-live-invalidation";
+
+const EMPTY_CLIENTS: ApiClient[] = [];
 
 type PillStatus =
   | "Completed"
@@ -62,50 +62,26 @@ export function DashboardHome() {
   const greeting = greetingForNow(
     organisationLabel(session?.organisation ?? null),
   );
-  const [clients, setClients] = useState<ApiClient[]>([]);
-  const [summary, setSummary] = useState<ApiDashboardSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const summaryQuery = useQuery({
+    queryKey: queryKeys.dashboard.summary(),
+    queryFn: getDashboardSummary,
+  });
+  const clientsQuery = useQuery({
+    queryKey: queryKeys.clients.list(),
+    queryFn: () => listClients(),
+  });
+  const summary = summaryQuery.data ?? null;
+  const clients = clientsQuery.data ?? EMPTY_CLIENTS;
+  const loading = summaryQuery.isPending || clientsQuery.isPending;
+  // A failed background re-fetch keeps the last good data on screen.
+  const error = summary ? null : (summaryQuery.error?.message ?? null);
 
-  /**
-   * `silent` re-fetches (socket / focus / poll) never flash the loading state
-   * and keep the last good data if the request fails.
-   */
-  const load = useCallback(async (options?: { silent?: boolean }) => {
-    const silent = options?.silent === true;
-    if (!silent) {
-      setLoading(true);
-      setError(null);
-    }
-    const [summaryResult, clientsResult] = await Promise.allSettled([
-      getDashboardSummary(),
-      listClients(),
-    ]);
+  function load() {
+    void summaryQuery.refetch();
+    void clientsQuery.refetch();
+  }
 
-    if (summaryResult.status === "fulfilled") {
-      setSummary(summaryResult.value);
-      setError(null);
-    } else if (!silent) {
-      setSummary(null);
-      setError(
-        summaryResult.reason instanceof Error
-          ? summaryResult.reason.message
-          : "Unable to load dashboard.",
-      );
-    }
-    if (clientsResult.status === "fulfilled") {
-      setClients(clientsResult.value);
-    } else if (!silent) {
-      setClients([]);
-    }
-    if (!silent) setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useLiveRefresh(() => load({ silent: true }), {
+  useLiveInvalidation([queryKeys.dashboard.all, queryKeys.clients.list()], {
     event: "dashboard.invalidated",
   });
 
@@ -276,7 +252,7 @@ export function DashboardHome() {
           <p className="text-sm font-medium text-danger">{error}</p>
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={load}
             className="self-start rounded-xl border border-danger/30 bg-white px-3 py-1.5 text-sm font-semibold text-danger hover:bg-white/70 sm:self-auto"
           >
             Retry
@@ -349,56 +325,49 @@ export function DashboardHome() {
             View All Clients
           </Link>
         </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-              <tr>
-                <th className="px-5 py-3 font-medium">Client Company</th>
-                <th className="px-5 py-3 font-medium">Industry</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {clients.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-5 py-8 text-center text-sm text-muted"
-                  >
-                    {loading
-                      ? "Loading client companies…"
-                      : "No client companies yet. Add one to see it here."}
-                  </td>
-                </tr>
-              ) : (
-                clients.slice(0, 8).map((client) => (
-                  <tr key={client.id} className="border-t border-border">
-                    <td className="px-5 py-4 font-semibold text-navy">
-                      {client.name}
-                    </td>
-                    <td className="px-5 py-4 text-muted">
-                      {client.industry ?? "—"}
-                    </td>
-                    <td className="px-5 py-4">
-                      <Pill tone={statusTone[client.status]}>
-                        {client.status}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-4">
-                      <Link
-                        href={`/clients/${client.id}`}
-                        className="text-sm font-semibold text-primary hover:underline"
-                      >
-                        View
-                      </Link>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption="Client companies"
+          rows={clients.slice(0, 8)}
+          rowKey={(client) => client.id}
+          emptyMessage={
+            loading
+              ? "Loading client companies…"
+              : "No client companies yet. Add one to see it here."
+          }
+          columns={[
+            {
+              id: "client",
+              header: "Client Company",
+              className: "font-semibold text-navy",
+              cell: (client) => client.name,
+            },
+            {
+              id: "industry",
+              header: "Industry",
+              className: "text-muted",
+              cell: (client) => client.industry ?? "—",
+            },
+            {
+              id: "status",
+              header: "Status",
+              cell: (client) => (
+                <Pill tone={statusTone[client.status]}>{client.status}</Pill>
+              ),
+            },
+            {
+              id: "actions",
+              header: "Actions",
+              cell: (client) => (
+                <Link
+                  href={`/clients/${client.id}`}
+                  className="text-sm font-semibold text-primary hover:underline"
+                >
+                  View
+                </Link>
+              ),
+            },
+          ]}
+        />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-2">
@@ -640,48 +609,47 @@ export function DashboardHome() {
               Latest changes across the modules you can access.
             </p>
           </div>
-          <div className="min-h-0 flex-1 overflow-x-auto">
-            <table className="min-w-[640px] w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Activity</th>
-                  <th className="px-5 py-3 font-medium">Related To</th>
-                  <th className="px-5 py-3 font-medium">Date & Time</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activity.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={4}
-                      className="px-5 py-8 text-center text-sm text-muted"
-                    >
-                      {loading ? "Loading activity…" : "No recent activity yet."}
-                    </td>
-                  </tr>
-                ) : (
-                  activity.map((item) => (
-                    <tr key={item.id} className="border-t border-border">
-                      <td className="px-5 py-4 font-semibold text-navy">
-                        <Link href={item.href} className="hover:underline">
-                          {item.activity}
-                        </Link>
-                      </td>
-                      <td className="px-5 py-4 text-muted">{item.subject || "—"}</td>
-                      <td className="px-5 py-4 text-muted">
-                        {formatWhen(item.occurredAt)}
-                      </td>
-                      <td className="px-5 py-4">
-                        <Pill tone={statusTone[item.status]}>
-                          {item.status}
-                        </Pill>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+          <div className="min-h-0 flex-1">
+            <DataTable
+              caption="Recent activities"
+              rows={activity}
+              rowKey={(item) => item.id}
+              tableClassName="min-w-[640px] whitespace-nowrap"
+              emptyMessage={
+                loading ? "Loading activity…" : "No recent activity yet."
+              }
+              columns={[
+                {
+                  id: "activity",
+                  header: "Activity",
+                  className: "font-semibold text-navy",
+                  cell: (item) => (
+                    <Link href={item.href} className="hover:underline">
+                      {item.activity}
+                    </Link>
+                  ),
+                },
+                {
+                  id: "subject",
+                  header: "Related To",
+                  className: "text-muted",
+                  cell: (item) => item.subject || "—",
+                },
+                {
+                  id: "occurredAt",
+                  header: "Date & Time",
+                  className: "text-muted",
+                  cell: (item) => formatWhen(item.occurredAt),
+                },
+                {
+                  id: "status",
+                  header: "Status",
+                  cell: (item) => (
+                    <Pill tone={statusTone[item.status]}>{item.status}</Pill>
+                  ),
+                },
+              ]}
+            />
           </div>
         </section>
       </div>

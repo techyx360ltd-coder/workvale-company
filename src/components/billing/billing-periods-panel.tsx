@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useId, useState } from "react";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Modal } from "@/components/ui/modal";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import {
   RowActionsMenu,
   type RowActionItem,
@@ -38,6 +39,9 @@ export function BillingPeriodsPanel({
   });
   const [compose, setCompose] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<ApiClientBillingPeriod | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const refresh = useCallback(async () => {
     const data = await listClientBillingPeriods();
@@ -95,20 +99,7 @@ export function BillingPeriodsPanel({
       menu.push({
         label: "Delete",
         tone: "danger",
-        onClick: async () => {
-          if (!window.confirm(`Delete billing period “${row.name}”?`)) return;
-          try {
-            await deleteClientBillingPeriod(row.id);
-            toast.success("Period deleted");
-            if (selectedId === row.id) setSelectedId(null);
-            await refresh();
-          } catch (error) {
-            toast.error(
-              "Delete failed",
-              error instanceof Error ? error.message : "Please try again.",
-            );
-          }
-        },
+        onClick: () => setDeleteTarget(row),
       });
     }
     return menu;
@@ -160,61 +151,79 @@ export function BillingPeriodsPanel({
             onAction={() => setCompose(true)}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-[920px] w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Period</th>
-                  <th className="px-5 py-3 font-medium">Range</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Invoices</th>
-                  <th className="px-5 py-3 font-medium">Total</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((row) => (
-                  <tr key={row.id} className="border-t border-border">
-                    <td className="px-5 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(row.id)}
-                        className="text-left font-semibold text-navy hover:text-primary"
-                      >
-                        {row.name}
-                      </button>
-                      {row.warningCount > 0 ? (
-                        <p className="text-xs text-warning">
-                          {row.warningCount} warning
-                          {row.warningCount === 1 ? "" : "s"}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td className="px-5 py-3.5 text-muted">
-                      {row.startDate} → {row.endDate}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <PeriodStatusPill status={row.status} />
-                    </td>
-                    <td className="px-5 py-3.5 text-navy">
-                      {row.invoiceCount}/{row.clientCount || "—"}
-                    </td>
-                    <td className="px-5 py-3.5 font-semibold text-navy">
-                      {row.generatedAt
-                        ? formatMoney(row.totalAmount, row.currency)
-                        : "—"}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <RowActionsMenu
-                        aria-label={`Actions for ${row.name}`}
-                        items={actions(row)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Billing periods"
+            rows={items}
+            rowKey={(row) => row.id}
+            tableClassName="min-w-[920px] whitespace-nowrap"
+            columns={[
+              {
+                id: "period",
+                header: "Period",
+                cell: (row) => (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(row.id)}
+                      className="text-left font-semibold text-navy hover:text-primary"
+                    >
+                      {row.name}
+                    </button>
+                    {row.warningCount > 0 ? (
+                      <p className="text-xs text-warning">
+                        {row.warningCount} warning
+                        {row.warningCount === 1 ? "" : "s"}
+                      </p>
+                    ) : null}
+                  </>
+                ),
+              },
+              {
+                id: "range",
+                header: "Range",
+                className: "text-muted",
+                cell: (row) => (
+                  <>
+                    {row.startDate} → {row.endDate}
+                  </>
+                ),
+              },
+              {
+                id: "status",
+                header: "Status",
+                cell: (row) => <PeriodStatusPill status={row.status} />,
+              },
+              {
+                id: "invoices",
+                header: "Invoices",
+                className: "text-navy",
+                cell: (row) => (
+                  <>
+                    {row.invoiceCount}/{row.clientCount || "—"}
+                  </>
+                ),
+              },
+              {
+                id: "total",
+                header: "Total",
+                className: "font-semibold text-navy",
+                cell: (row) =>
+                  row.generatedAt
+                    ? formatMoney(row.totalAmount, row.currency)
+                    : "—",
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                cell: (row) => (
+                  <RowActionsMenu
+                    aria-label={`Actions for ${row.name}`}
+                    items={actions(row)}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
       </section>
 
@@ -225,6 +234,37 @@ export function BillingPeriodsPanel({
             setCompose(false);
             await refresh();
             setSelectedId(period.id);
+          }}
+        />
+      ) : null}
+
+      {deleteTarget ? (
+        <ConfirmDialog
+          title={`Delete billing period “${deleteTarget.name}”?`}
+          description="This permanently removes the billing period and its draft data."
+          confirmLabel="Delete"
+          busyLabel="Deleting…"
+          tone="danger"
+          busy={deleting}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            void (async () => {
+              setDeleting(true);
+              try {
+                await deleteClientBillingPeriod(deleteTarget.id);
+                toast.success("Period deleted");
+                if (selectedId === deleteTarget.id) setSelectedId(null);
+                setDeleteTarget(null);
+                await refresh();
+              } catch (error) {
+                toast.error(
+                  "Delete failed",
+                  error instanceof Error ? error.message : "Please try again.",
+                );
+              } finally {
+                setDeleting(false);
+              }
+            })();
           }}
         />
       ) : null}
@@ -370,56 +410,67 @@ function PeriodDetail({
             description="Generate drafts to create client invoices from deployments and contract fees."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-[880px] w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Invoice</th>
-                  <th className="px-5 py-3 font-medium">Client</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Total</th>
-                  <th className="px-5 py-3 font-medium">Balance</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((row) => (
-                  <tr key={row.id} className="border-t border-border">
-                    <td className="px-5 py-3.5 font-semibold text-navy">
-                      {row.invoiceNumber}
-                      {(row.warnings?.length ?? 0) > 0 ? (
-                        <p className="text-xs font-normal text-warning">
-                          {row.warnings.length} warning
-                          {row.warnings.length === 1 ? "" : "s"}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td className="px-5 py-3.5 text-navy">
-                      {row.clientName || "—"}
-                    </td>
-                    <td className="px-5 py-3.5 capitalize text-navy">
-                      {row.status.replaceAll("_", " ")}
-                    </td>
-                    <td className="px-5 py-3.5 font-semibold text-navy">
-                      {formatMoney(row.totalAmount, row.currency)}
-                    </td>
-                    <td className="px-5 py-3.5 text-navy">
-                      {formatMoney(row.balanceDue, row.currency)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => onOpenInvoice(row.id)}
-                        className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-navy hover:bg-surface"
-                      >
-                        Open
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Invoices in this billing period"
+            rows={invoices}
+            rowKey={(row) => row.id}
+            tableClassName="min-w-[880px] whitespace-nowrap"
+            columns={[
+              {
+                id: "invoice",
+                header: "Invoice",
+                className: "font-semibold text-navy",
+                cell: (row) => (
+                  <>
+                    {row.invoiceNumber}
+                    {(row.warnings?.length ?? 0) > 0 ? (
+                      <p className="text-xs font-normal text-warning">
+                        {row.warnings.length} warning
+                        {row.warnings.length === 1 ? "" : "s"}
+                      </p>
+                    ) : null}
+                  </>
+                ),
+              },
+              {
+                id: "client",
+                header: "Client",
+                className: "text-navy",
+                cell: (row) => row.clientName || "—",
+              },
+              {
+                id: "status",
+                header: "Status",
+                className: "capitalize text-navy",
+                cell: (row) => row.status.replaceAll("_", " "),
+              },
+              {
+                id: "total",
+                header: "Total",
+                className: "font-semibold text-navy",
+                cell: (row) => formatMoney(row.totalAmount, row.currency),
+              },
+              {
+                id: "balance",
+                header: "Balance",
+                className: "text-navy",
+                cell: (row) => formatMoney(row.balanceDue, row.currency),
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                cell: (row) => (
+                  <button
+                    type="button"
+                    onClick={() => onOpenInvoice(row.id)}
+                    className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-navy hover:bg-surface"
+                  >
+                    Open
+                  </button>
+                ),
+              },
+            ]}
+          />
         )}
       </section>
     </div>

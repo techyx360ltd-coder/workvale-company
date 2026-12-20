@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DataTable } from "@/components/ui/data-table";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   downloadTenantAuditLogsCsv,
@@ -141,65 +142,68 @@ export function CompanyAuditLogsPage() {
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface/60 text-xs font-semibold tracking-wide text-muted uppercase">
-                <th className="px-5 py-3.5">Timestamp</th>
-                <th className="px-5 py-3.5">Event</th>
-                <th className="px-5 py-3.5">Actor</th>
-                <th className="px-5 py-3.5 text-right">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="px-5 py-10 text-center text-muted">
-                    Loading audit logs…
-                  </td>
-                </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-5 py-10 text-center text-muted">
-                    No audit log entries match your filters.
-                  </td>
-                </tr>
-              ) : (
-                items.map((row) => (
-                  <tr key={row.id} className="hover:bg-surface/40">
-                    <td className="px-5 py-3.5 whitespace-nowrap text-xs text-muted">
-                      {formatDateTime(row.createdAt)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-navy">{row.title}</p>
-                      <p className="text-xs text-muted">
-                        <code>{row.action}</code>
-                        {row.detail ? ` · ${row.detail}` : ""}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <p className="font-medium text-navy">
-                        {row.actorName || "System"}
-                      </p>
-                      {row.actorEmail ? (
-                        <p className="text-xs text-muted">{row.actorEmail}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setDetail(row)}
-                        className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface"
-                      >
-                        Inspect
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption="Audit log entries"
+          rows={loading ? [] : items}
+          rowKey={(row) => row.id}
+          tableClassName="min-w-[680px]"
+          rowClassName="hover:bg-surface/40"
+          emptyMessage={
+            loading
+              ? "Loading audit logs…"
+              : "No audit log entries match your filters."
+          }
+          columns={[
+            {
+              id: "timestamp",
+              header: "Timestamp",
+              className: "whitespace-nowrap text-xs text-muted",
+              cell: (row) => formatDateTime(row.createdAt),
+            },
+            {
+              id: "event",
+              header: "Event",
+              cell: (row) => (
+                <>
+                  <p className="font-semibold text-navy">{row.title}</p>
+                  <p className="text-xs text-muted">
+                    <code>{row.action}</code>
+                    {row.detail ? ` · ${row.detail}` : ""}
+                  </p>
+                </>
+              ),
+            },
+            {
+              id: "actor",
+              header: "Actor",
+              cell: (row) => (
+                <>
+                  <p className="font-medium text-navy">
+                    {row.actorName || "System"}
+                  </p>
+                  {row.actorEmail ? (
+                    <p className="text-xs text-muted">{row.actorEmail}</p>
+                  ) : null}
+                </>
+              ),
+            },
+            {
+              id: "details",
+              header: "Details",
+              className: "text-right",
+              headerClassName: "text-right",
+              cell: (row) => (
+                <button
+                  type="button"
+                  onClick={() => setDetail(row)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface"
+                >
+                  Inspect
+                </button>
+              ),
+            },
+          ]}
+        />
 
         <TablePagination
           page={page}

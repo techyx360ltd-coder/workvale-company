@@ -5,6 +5,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { FieldInput, FieldSelect, FieldTextarea } from "@/components/clients/form-fields";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
@@ -465,64 +466,75 @@ export function HelpSupportPage() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[920px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Reference</th>
-                      <th className="px-5 py-3 font-medium">Subject</th>
-                      <th className="px-5 py-3 font-medium">Category</th>
-                      <th className="px-5 py-3 font-medium">Priority</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Updated</th>
-                      <th className="px-5 py-3 font-medium">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagedTickets.map((ticket) => (
-                      <tr key={ticket.id} className="border-t border-border">
-                        <td className="px-5 py-4">
-                          <button
-                            type="button"
-                            onClick={() => void openTicketDetail(ticket.id)}
-                            className="font-semibold text-primary hover:text-primary-hover hover:underline"
-                          >
-                            {ticket.reference}
-                          </button>
-                        </td>
-                        <td className="px-5 py-4 text-navy">{ticket.subject}</td>
-                        <td className="px-5 py-4 text-muted">
-                          {ticket.category}
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {ticket.priority}
-                        </td>
-                        <td className="px-5 py-4">
-                          <TicketStatusPill status={ticket.status} />
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {ticket.updatedAt}
-                        </td>
-                        <td className="px-5 py-4 text-right">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${ticket.reference}`}
-                            items={[
-                              {
-                                label: "View details",
-                                onClick: () => {
-                                  void openTicketDetail(ticket.id);
-                                },
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Support requests"
+                rows={pagedTickets}
+                rowKey={(ticket) => ticket.id}
+                tableClassName="min-w-[920px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "reference",
+                    header: "Reference",
+                    cell: (ticket) => (
+                      <button
+                        type="button"
+                        onClick={() => void openTicketDetail(ticket.id)}
+                        className="font-semibold text-primary hover:text-primary-hover hover:underline"
+                      >
+                        {ticket.reference}
+                      </button>
+                    ),
+                  },
+                  {
+                    id: "subject",
+                    header: "Subject",
+                    className: "text-navy",
+                    cell: (ticket) => ticket.subject,
+                  },
+                  {
+                    id: "category",
+                    header: "Category",
+                    className: "text-muted",
+                    cell: (ticket) => ticket.category,
+                  },
+                  {
+                    id: "priority",
+                    header: "Priority",
+                    className: "text-muted",
+                    cell: (ticket) => ticket.priority,
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (ticket) => <TicketStatusPill status={ticket.status} />,
+                  },
+                  {
+                    id: "updated",
+                    header: "Updated",
+                    className: "text-muted",
+                    cell: (ticket) => ticket.updatedAt,
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    srOnlyHeader: true,
+                    className: "text-right",
+                    cell: (ticket) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${ticket.reference}`}
+                        items={[
+                          {
+                            label: "View details",
+                            onClick: () => {
+                              void openTicketDetail(ticket.id);
+                            },
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}

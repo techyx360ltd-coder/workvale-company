@@ -6,6 +6,7 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
@@ -477,90 +478,91 @@ export function ApprovalWorkflowPage() {
               </div>
             ) : (
               <>
-                <div className="overflow-x-auto">
-                  <table className="min-w-[760px] w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-5 py-3 font-medium">Workflow</th>
-                        <th className="px-5 py-3 font-medium">Module</th>
-                        <th className="px-5 py-3 font-medium">Stages</th>
-                        <th className="px-5 py-3 font-medium">Status</th>
-                        <th className="px-5 py-3 font-medium">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {paged.map((row) => {
-                        const active = row.id === selectedId;
-                        return (
-                          <tr
-                            key={row.id}
-                            className={`border-t border-border align-top ${
-                              active ? "bg-primary-soft/40" : ""
-                            }`}
-                          >
-                            <td className="px-5 py-4">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedId(row.id)}
-                                className="max-w-[260px] text-left whitespace-normal"
-                              >
-                                <span className="block font-semibold text-navy">
-                                  {row.name}
-                                </span>
-                                <span className="mt-1 block text-xs text-muted">
-                                  {row.appliesTo}
-                                </span>
-                              </button>
-                            </td>
-                            <td className="px-5 py-4">
-                              <Pill tone="navy">{row.module}</Pill>
-                            </td>
-                            <td className="px-5 py-4 font-medium text-navy">
-                              {row.stages.length}
-                            </td>
-                            <td className="px-5 py-4">
-                              <Pill tone={workflowStatusTone[row.status]}>{row.status}</Pill>
-                            </td>
-                            <td className="px-5 py-4">
-                              <RowActionsMenu
-                                aria-label={`Actions for ${row.name}`}
-                                widthClassName="w-48"
-                                items={[
-                                  {
-                                    label: "Configure Stages",
-                                    onClick: () => setSelectedId(row.id),
-                                  },
-                                  {
-                                    label:
-                                      row.status === "Active"
-                                        ? "Deactivate"
-                                        : "Activate",
-                                    onClick: () =>
-                                      void setWorkflowStatus(
-                                        row,
-                                        row.status === "Active"
-                                          ? "Inactive"
-                                          : "Active",
-                                      ),
-                                  },
-                                  {
-                                    label: "Duplicate",
-                                    onClick: () => void duplicateWorkflow(row),
-                                  },
-                                  {
-                                    label: "Delete",
-                                    tone: "danger",
-                                    onClick: () => void removeWorkflow(row),
-                                  },
-                                ]}
-                              />
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  caption="Approval workflows"
+                  rows={paged}
+                  rowKey={(row) => row.id}
+                  tableClassName="min-w-[760px] whitespace-nowrap"
+                  rowClassName={(row) =>
+                    row.id === selectedId ? "bg-primary-soft/40" : ""
+                  }
+                  columns={[
+                    {
+                      id: "workflow",
+                      header: "Workflow",
+                      cell: (row) => (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(row.id)}
+                          className="max-w-[260px] text-left whitespace-normal"
+                        >
+                          <span className="block font-semibold text-navy">
+                            {row.name}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted">
+                            {row.appliesTo}
+                          </span>
+                        </button>
+                      ),
+                    },
+                    {
+                      id: "module",
+                      header: "Module",
+                      cell: (row) => <Pill tone="navy">{row.module}</Pill>,
+                    },
+                    {
+                      id: "stages",
+                      header: "Stages",
+                      className: "font-medium text-navy",
+                      cell: (row) => row.stages.length,
+                    },
+                    {
+                      id: "status",
+                      header: "Status",
+                      cell: (row) => (
+                        <Pill tone={workflowStatusTone[row.status]}>{row.status}</Pill>
+                      ),
+                    },
+                    {
+                      id: "actions",
+                      header: "Actions",
+                      cell: (row) => (
+                        <RowActionsMenu
+                          aria-label={`Actions for ${row.name}`}
+                          widthClassName="w-48"
+                          items={[
+                            {
+                              label: "Configure Stages",
+                              onClick: () => setSelectedId(row.id),
+                            },
+                            {
+                              label:
+                                row.status === "Active"
+                                  ? "Deactivate"
+                                  : "Activate",
+                              onClick: () =>
+                                void setWorkflowStatus(
+                                  row,
+                                  row.status === "Active"
+                                    ? "Inactive"
+                                    : "Active",
+                                ),
+                            },
+                            {
+                              label: "Duplicate",
+                              onClick: () => void duplicateWorkflow(row),
+                            },
+                            {
+                              label: "Delete",
+                              tone: "danger",
+                              onClick: () => void removeWorkflow(row),
+                            },
+                          ]}
+                        />
+                      ),
+                    },
+                  ]}
+                />
                 <TablePagination
                   page={currentPage}
                   pageSize={pageSize}

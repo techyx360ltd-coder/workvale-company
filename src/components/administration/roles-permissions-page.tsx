@@ -13,7 +13,8 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
-import { Modal } from "@/components/ui/modal";
+import { DataTable } from "@/components/ui/data-table";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   RowActionsMenu,
@@ -390,16 +391,21 @@ function RolesPermissionsContent() {
     }
   }
 
+  const [deleteRoleTarget, setDeleteRoleTarget] =
+    useState<ApiCompanyRole | null>(null);
+  const [deletingRole, setDeletingRole] = useState(false);
+
   async function removeRole(role: ApiCompanyRole) {
-    if (!window.confirm(`Delete the role "${role.name}"? This cannot be undone.`)) {
-      return;
-    }
+    setDeletingRole(true);
     try {
       await deleteCompanyRole(role.id);
       toast.success("Role deleted", role.name);
+      setDeleteRoleTarget(null);
       await refresh();
     } catch (error) {
       fail("Unable to delete role", error);
+    } finally {
+      setDeletingRole(false);
     }
   }
 
@@ -459,7 +465,7 @@ function RolesPermissionsContent() {
         {
           label: "Delete",
           tone: "danger",
-          onClick: () => void removeRole(role),
+          onClick: () => setDeleteRoleTarget(role),
         },
       );
     }
@@ -672,70 +678,76 @@ function RolesPermissionsContent() {
               </div>
             ) : tab === "roles" ? (
               <>
-                <div className="overflow-x-auto">
-                  <table className="min-w-[780px] w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-5 py-3 font-medium">Role</th>
-                        <th className="px-5 py-3 font-medium">Type</th>
-                        <th className="px-5 py-3 font-medium">Members</th>
-                        <th className="px-5 py-3 font-medium">Permissions</th>
-                        <th className="px-5 py-3 font-medium">Status</th>
-                        <th className="px-5 py-3 font-medium">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pagedRoles.map((role) => (
-                        <tr
-                          key={role.id}
-                          className={`cursor-pointer border-t border-border align-top transition hover:bg-surface/70 ${
-                            role.id === selectedRoleId && !drawerClosing
-                              ? "bg-primary-soft/40"
-                              : ""
-                          }`}
-                          onClick={() => openRoleDrawer(role.id)}
-                        >
-                          <td className="px-5 py-4">
-                            <div className="max-w-[320px] text-left whitespace-normal">
-                              <span className="block font-semibold text-navy">
-                                {role.name}
-                              </span>
-                              <span className="mt-1 block text-xs text-muted">
-                                {role.description}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4">
-                            <Pill tone={kindTone[role.kind]}>
-                              {role.kind === "system" ? "System" : "Custom"}
-                            </Pill>
-                          </td>
-                          <td className="px-5 py-4 font-medium text-navy">
-                            {role.memberCount}
-                          </td>
-                          <td className="px-5 py-4 text-muted">
-                            {role.permissionIds.length}
-                          </td>
-                          <td className="px-5 py-4">
-                            <Pill tone={roleStatusTone[role.status]}>
-                              {role.status === "active" ? "Active" : "Inactive"}
-                            </Pill>
-                          </td>
-                          <td
-                            className="px-5 py-4"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <RowActionsMenu
-                              aria-label={`Actions for ${role.name}`}
-                              widthClassName="w-48"
-                              items={roleActions(role)}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  caption="Roles"
+                  rows={pagedRoles}
+                  rowKey={(role) => role.id}
+                  tableClassName="min-w-[780px] whitespace-nowrap"
+                  rowClassName={(role) =>
+                    `transition hover:bg-surface/70 ${
+                      role.id === selectedRoleId && !drawerClosing
+                        ? "bg-primary-soft/40"
+                        : ""
+                    }`
+                  }
+                  columns={[
+                    {
+                      id: "role",
+                      header: "Role",
+                      cell: (role) => (
+                        <div className="max-w-[320px] text-left whitespace-normal">
+                          <span className="block font-semibold text-navy">
+                            {role.name}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted">
+                            {role.description}
+                          </span>
+                        </div>
+                      ),
+                    },
+                    {
+                      id: "type",
+                      header: "Type",
+                      cell: (role) => (
+                        <Pill tone={kindTone[role.kind]}>
+                          {role.kind === "system" ? "System" : "Custom"}
+                        </Pill>
+                      ),
+                    },
+                    {
+                      id: "members",
+                      header: "Members",
+                      className: "font-medium text-navy",
+                      cell: (role) => role.memberCount,
+                    },
+                    {
+                      id: "permissions",
+                      header: "Permissions",
+                      className: "text-muted",
+                      cell: (role) => role.permissionIds.length,
+                    },
+                    {
+                      id: "status",
+                      header: "Status",
+                      cell: (role) => (
+                        <Pill tone={roleStatusTone[role.status]}>
+                          {role.status === "active" ? "Active" : "Inactive"}
+                        </Pill>
+                      ),
+                    },
+                    {
+                      id: "actions",
+                      header: "Actions",
+                      cell: (role) => (
+                        <RowActionsMenu
+                          aria-label={`Actions for ${role.name}`}
+                          widthClassName="w-48"
+                          items={roleActions(role)}
+                        />
+                      ),
+                    },
+                  ]}
+                />
                 <TablePagination
                   page={currentPage}
                   pageSize={pageSize}
@@ -750,64 +762,73 @@ function RolesPermissionsContent() {
               </>
             ) : (
               <>
-                <div className="overflow-x-auto">
-                  <table className="min-w-[820px] w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                      <tr>
-                        <th className="px-5 py-3 font-medium">Staff</th>
-                        <th className="px-5 py-3 font-medium">Role</th>
-                        <th className="px-5 py-3 font-medium">Status</th>
-                        <th className="px-5 py-3 font-medium">Last Active</th>
-                        <th className="px-5 py-3 font-medium">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pagedStaff.map((member) => (
-                        <tr key={member.id} className="border-t border-border align-top">
-                          <td className="px-5 py-4">
-                            <div className="flex items-start gap-3">
-                              <span
-                                className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                                style={{ backgroundColor: accentForId(member.id) }}
-                              >
-                                {initialsOf(member)}
-                              </span>
-                              <span>
-                                <span className="block font-semibold text-navy">
-                                  {fullName(member)}
-                                  {member.isSelf ? (
-                                    <span className="ml-2 text-xs font-medium text-muted">
-                                      (you)
-                                    </span>
-                                  ) : null}
+                <DataTable
+                  caption="Staff members"
+                  rows={pagedStaff}
+                  rowKey={(member) => member.id}
+                  tableClassName="min-w-[820px] whitespace-nowrap"
+                  columns={[
+                    {
+                      id: "staff",
+                      header: "Staff",
+                      cell: (member) => (
+                        <div className="flex items-start gap-3">
+                          <span
+                            className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                            style={{ backgroundColor: accentForId(member.id) }}
+                          >
+                            {initialsOf(member)}
+                          </span>
+                          <span>
+                            <span className="block font-semibold text-navy">
+                              {fullName(member)}
+                              {member.isSelf ? (
+                                <span className="ml-2 text-xs font-medium text-muted">
+                                  (you)
                                 </span>
-                                <span className="block text-xs text-muted">
-                                  {member.email}
-                                </span>
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4 text-navy">{member.roleName}</td>
-                          <td className="px-5 py-4">
-                            <Pill tone={staffStatusTone[member.status]}>
-                              {staffStatusLabel[member.status]}
-                            </Pill>
-                          </td>
-                          <td className="px-5 py-4 text-muted">
-                            {formatLastActive(member)}
-                          </td>
-                          <td className="px-5 py-4">
-                            <RowActionsMenu
-                              aria-label={`Actions for ${fullName(member)}`}
-                              widthClassName="w-48"
-                              items={staffActions(member)}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              ) : null}
+                            </span>
+                            <span className="block text-xs text-muted">
+                              {member.email}
+                            </span>
+                          </span>
+                        </div>
+                      ),
+                    },
+                    {
+                      id: "role",
+                      header: "Role",
+                      className: "text-navy",
+                      cell: (member) => member.roleName,
+                    },
+                    {
+                      id: "status",
+                      header: "Status",
+                      cell: (member) => (
+                        <Pill tone={staffStatusTone[member.status]}>
+                          {staffStatusLabel[member.status]}
+                        </Pill>
+                      ),
+                    },
+                    {
+                      id: "lastActive",
+                      header: "Last Active",
+                      className: "text-muted",
+                      cell: (member) => formatLastActive(member),
+                    },
+                    {
+                      id: "actions",
+                      header: "Actions",
+                      cell: (member) => (
+                        <RowActionsMenu
+                          aria-label={`Actions for ${fullName(member)}`}
+                          widthClassName="w-48"
+                          items={staffActions(member)}
+                        />
+                      ),
+                    },
+                  ]}
+                />
                 <TablePagination
                   page={currentPage}
                   pageSize={pageSize}
@@ -1043,6 +1064,18 @@ function RolesPermissionsContent() {
             setCompose(null);
             await refresh();
           }}
+        />
+      ) : null}
+      {deleteRoleTarget ? (
+        <ConfirmDialog
+          title={`Delete the role "${deleteRoleTarget.name}"?`}
+          description="This cannot be undone."
+          confirmLabel="Delete role"
+          busyLabel="Deleting…"
+          tone="danger"
+          busy={deletingRole}
+          onCancel={() => setDeleteRoleTarget(null)}
+          onConfirm={() => void removeRole(deleteRoleTarget)}
         />
       ) : null}
     </>

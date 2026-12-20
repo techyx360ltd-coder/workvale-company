@@ -2,7 +2,12 @@
 
 import { FormEvent, useId, useState } from "react";
 import { Modal } from "@/components/ui/modal";
-import { addClientContact, updateClient } from "@/lib/api";
+import {
+  addClientContact,
+  updateClient,
+  updateClientContact,
+  type ApiClientContact,
+} from "@/lib/api";
 import { toast } from "@/lib/toast";
 
 export function EditClientModal({
@@ -134,23 +139,27 @@ export function EditClientModal({
   );
 }
 
+/** Adds a contact, or edits `contact` when one is passed. */
 export function AddClientContactModal({
   clientId,
+  contact,
   onClose,
   onAdded,
 }: {
   clientId: string;
+  contact?: ApiClientContact | null;
   onClose: () => void;
   onAdded: () => void;
 }) {
   const formId = useId();
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [title, setTitle] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [isPrimary, setIsPrimary] = useState(false);
-  const [isSupervisor, setIsSupervisor] = useState(false);
+  const editing = Boolean(contact);
+  const [firstName, setFirstName] = useState(contact?.firstName ?? "");
+  const [lastName, setLastName] = useState(contact?.lastName ?? "");
+  const [title, setTitle] = useState(contact?.title ?? "");
+  const [email, setEmail] = useState(contact?.email ?? "");
+  const [phone, setPhone] = useState(contact?.phone ?? "");
+  const [isPrimary, setIsPrimary] = useState(Boolean(contact?.isPrimary));
+  const [isSupervisor, setIsSupervisor] = useState(Boolean(contact?.isSupervisor));
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -160,25 +169,36 @@ export function AddClientContactModal({
       return;
     }
     setSaving(true);
+    const name = `${firstName.trim()} ${lastName.trim()}`;
     try {
-      await addClientContact(clientId, {
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        title: title.trim() || undefined,
-        email: email.trim() || undefined,
-        phone: phone.trim() || undefined,
-        isPrimary,
-        isSupervisor,
-      });
-      toast.success(
-        "Contact added",
-        `${firstName.trim()} ${lastName.trim()}`,
-      );
+      if (contact) {
+        await updateClientContact(clientId, contact.id, {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          title: title.trim() || null,
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+          isPrimary,
+          isSupervisor,
+        });
+        toast.success("Contact updated", name);
+      } else {
+        await addClientContact(clientId, {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          title: title.trim() || undefined,
+          email: email.trim() || undefined,
+          phone: phone.trim() || undefined,
+          isPrimary,
+          isSupervisor,
+        });
+        toast.success("Contact added", name);
+      }
       onAdded();
       onClose();
     } catch (err) {
       toast.error(
-        "Unable to add contact",
+        editing ? "Unable to update contact" : "Unable to add contact",
         err instanceof Error ? err.message : "Please try again.",
       );
     } finally {
@@ -188,7 +208,7 @@ export function AddClientContactModal({
 
   return (
     <Modal
-      title="Add contact"
+      title={editing ? "Edit contact" : "Add contact"}
       description="Add a primary contact or site supervisor for this client."
       onClose={onClose}
       dismissible={!saving}
@@ -209,7 +229,11 @@ export function AddClientContactModal({
             disabled={saving}
             className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
           >
-            {saving ? "Adding…" : "Add contact"}
+            {saving
+              ? "Saving…"
+              : editing
+                ? "Save changes"
+                : "Add contact"}
           </button>
         </>
       }

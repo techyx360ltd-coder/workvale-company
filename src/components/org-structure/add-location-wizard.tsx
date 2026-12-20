@@ -18,9 +18,10 @@ import {
   NoteCard,
   SectionIntro,
 } from "@/components/clients/form-fields";
-import { AddLocationStepper } from "@/components/org-structure/add-location-stepper";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Stepper } from "@/components/ui/stepper";
 import {
+  addLocationSteps,
   citiesForNigeriaState,
   initialAddLocationForm,
   locationCountryOptions,
@@ -235,7 +236,11 @@ export function AddLocationWizard() {
         className="grid gap-6 xl:grid-cols-[260px_minmax(0,1fr)]"
       >
         <aside className="h-fit rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:sticky xl:top-24">
-          <AddLocationStepper currentStep={step} onStepSelect={selectStep} />
+          <Stepper
+            steps={addLocationSteps}
+            currentStep={step}
+            onStepSelect={selectStep}
+          />
         </aside>
 
         <div className="space-y-6">

@@ -7,6 +7,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import {
@@ -740,57 +741,73 @@ function RequestsTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[900px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Employee</th>
-            <th className="px-5 py-3 font-medium">Reference</th>
-            <th className="px-5 py-3 font-medium">Type</th>
-            <th className="px-5 py-3 font-medium">Dates</th>
-            <th className="px-5 py-3 font-medium">Days</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              className="border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <Avatar initials={row.initials} accent={row.accent} />
-                  <div className="min-w-0">
-                    <p className="font-semibold text-navy">{row.employeeName}</p>
-                    <p className="text-xs text-muted">{row.employeeNumber}</p>
-                  </div>
+      <DataTable
+        stickyHeader
+        caption="Leave requests"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[900px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "employee",
+            header: "Employee",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} />
+                <div className="min-w-0">
+                  <p className="font-semibold text-navy">{row.employeeName}</p>
+                  <p className="text-xs text-muted">{row.employeeNumber}</p>
                 </div>
-              </td>
-              <td className="px-5 py-3.5 font-medium text-navy">
-                {row.reference}
-              </td>
-              <td className="px-5 py-3.5 text-navy">{row.leaveType}</td>
-              <td className="px-5 py-3.5 text-muted">
-                {row.startLabel} – {row.endLabel}
-              </td>
-              <td className="px-5 py-3.5 font-semibold text-navy">
-                {row.businessDays}
-              </td>
-              <td className="px-5 py-3.5">
-                <Pill tone={leaveStatusTone[row.status]}>{row.status}</Pill>
-              </td>
-              <td className="px-5 py-3.5 text-right">
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.reference}`}
-                  widthClassName="w-52"
-                  items={getActions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            ),
+          },
+          {
+            id: "reference",
+            header: "Reference",
+            className: "font-medium text-navy",
+            cell: (row) => row.reference,
+          },
+          {
+            id: "type",
+            header: "Type",
+            className: "text-navy",
+            cell: (row) => row.leaveType,
+          },
+          {
+            id: "dates",
+            header: "Dates",
+            className: "text-muted",
+            cell: (row) => `${row.startLabel} – ${row.endLabel}`,
+          },
+          {
+            id: "days",
+            header: "Days",
+            className: "font-semibold text-navy",
+            cell: (row) => row.businessDays,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={leaveStatusTone[row.status]}>{row.status}</Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.reference}`}
+                widthClassName="w-52"
+                items={getActions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -808,66 +825,87 @@ function BalancesTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[840px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Employee</th>
-            <th className="px-5 py-3 font-medium">Annual left</th>
-            <th className="px-5 py-3 font-medium">Sick left</th>
-            <th className="px-5 py-3 font-medium">Casual left</th>
-            <th className="px-5 py-3 font-medium">Pending</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const annualLeft =
-              row.annualEntitled - row.annualUsed - row.annualPending;
-            const sickLeft = row.sickEntitled - row.sickUsed;
-            const casualLeft = row.casualEntitled - row.casualUsed;
-            return (
-              <tr
-                key={row.id}
-                className="border-t border-border transition hover:bg-surface"
-              >
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <Avatar initials={row.initials} accent={row.accent} />
-                    <div className="min-w-0">
-                      <p className="font-semibold text-navy">{row.employeeName}</p>
-                      <p className="text-xs text-muted">
-                        {row.clientCompany ?? "Internal"} · {row.department}
-                      </p>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-5 py-3.5">
-                  <span className="font-semibold text-navy">{annualLeft}</span>
-                  <span className="text-muted"> / {row.annualEntitled}</span>
-                </td>
-                <td className="px-5 py-3.5">
-                  <span className="font-semibold text-navy">{sickLeft}</span>
-                  <span className="text-muted"> / {row.sickEntitled}</span>
-                </td>
-                <td className="px-5 py-3.5">
-                  <span className="font-semibold text-navy">{casualLeft}</span>
-                  <span className="text-muted"> / {row.casualEntitled}</span>
-                </td>
-                <td className="px-5 py-3.5 font-medium text-warning">
-                  {row.annualPending > 0 ? `${row.annualPending}d annual` : "—"}
-                </td>
-                <td className="px-5 py-3.5 text-right">
-                  <RowActionsMenu
-                    aria-label={`Actions for ${row.employeeName}`}
-                    widthClassName="w-52"
-                    items={getActions(row)}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <DataTable
+        stickyHeader
+        caption="Leave balances"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[840px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "employee",
+            header: "Employee",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} />
+                <div className="min-w-0">
+                  <p className="font-semibold text-navy">{row.employeeName}</p>
+                  <p className="text-xs text-muted">
+                    {row.clientCompany ?? "Internal"} · {row.department}
+                  </p>
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: "annual",
+            header: "Annual left",
+            cell: (row) => (
+              <>
+                <span className="font-semibold text-navy">
+                  {row.annualEntitled - row.annualUsed - row.annualPending}
+                </span>
+                <span className="text-muted"> / {row.annualEntitled}</span>
+              </>
+            ),
+          },
+          {
+            id: "sick",
+            header: "Sick left",
+            cell: (row) => (
+              <>
+                <span className="font-semibold text-navy">
+                  {row.sickEntitled - row.sickUsed}
+                </span>
+                <span className="text-muted"> / {row.sickEntitled}</span>
+              </>
+            ),
+          },
+          {
+            id: "casual",
+            header: "Casual left",
+            cell: (row) => (
+              <>
+                <span className="font-semibold text-navy">
+                  {row.casualEntitled - row.casualUsed}
+                </span>
+                <span className="text-muted"> / {row.casualEntitled}</span>
+              </>
+            ),
+          },
+          {
+            id: "pending",
+            header: "Pending",
+            className: "font-medium text-warning",
+            cell: (row) =>
+              row.annualPending > 0 ? `${row.annualPending}d annual` : "—",
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.employeeName}`}
+                widthClassName="w-52"
+                items={getActions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -885,48 +923,63 @@ function UpcomingTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[780px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Employee</th>
-            <th className="px-5 py-3 font-medium">Type</th>
-            <th className="px-5 py-3 font-medium">Away</th>
-            <th className="px-5 py-3 font-medium">Location</th>
-            <th className="px-5 py-3 font-medium">Days</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              className="border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <Avatar initials={row.initials} accent={row.accent} size="sm" />
-                  <p className="font-semibold text-navy">{row.employeeName}</p>
-                </div>
-              </td>
-              <td className="px-5 py-3.5 text-navy">{row.leaveType}</td>
-              <td className="px-5 py-3.5 text-muted">
-                {row.startLabel} – {row.endLabel}
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.workLocation}</td>
-              <td className="px-5 py-3.5 font-semibold text-navy">
-                {row.businessDays}
-              </td>
-              <td className="px-5 py-3.5 text-right">
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.employeeName}`}
-                  widthClassName="w-52"
-                  items={getActions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        stickyHeader
+        caption="Upcoming absences"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[780px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "employee",
+            header: "Employee",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} size="sm" />
+                <p className="font-semibold text-navy">{row.employeeName}</p>
+              </div>
+            ),
+          },
+          {
+            id: "type",
+            header: "Type",
+            className: "text-navy",
+            cell: (row) => row.leaveType,
+          },
+          {
+            id: "away",
+            header: "Away",
+            className: "text-muted",
+            cell: (row) => `${row.startLabel} – ${row.endLabel}`,
+          },
+          {
+            id: "location",
+            header: "Location",
+            className: "text-muted",
+            cell: (row) => row.workLocation,
+          },
+          {
+            id: "days",
+            header: "Days",
+            className: "font-semibold text-navy",
+            cell: (row) => row.businessDays,
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.employeeName}`}
+                widthClassName="w-52"
+                items={getActions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
@@ -464,100 +465,115 @@ export function ContractsDeploymentsPage() {
             />
           ) : tab === "contracts" ? (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[1080px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Contract</th>
-                      <th className="px-5 py-3 font-medium">Client</th>
-                      <th className="px-5 py-3 font-medium">Type</th>
-                      <th className="px-5 py-3 font-medium">Headcount</th>
-                      <th className="px-5 py-3 font-medium">Term</th>
-                      <th className="px-5 py-3 font-medium">Fee</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagedContracts.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="border-t border-border align-top"
+              <DataTable
+                caption="Contracts"
+                rows={pagedContracts}
+                rowKey={(row) => row.id}
+                tableClassName="min-w-[1080px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "contract",
+                    header: "Contract",
+                    cell: (row) => (
+                      <button
+                        type="button"
+                        onClick={() => setEditContract(row)}
+                        className="max-w-[280px] text-left whitespace-normal"
                       >
-                        <td className="px-5 py-4">
-                          <button
-                            type="button"
-                            onClick={() => setEditContract(row)}
-                            className="max-w-[280px] text-left whitespace-normal"
-                          >
-                            <span className="block font-semibold text-navy">
-                              {row.title}
-                            </span>
-                            <span className="mt-1 block text-xs text-muted">
-                              {row.reference}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {row.clientCompany}
-                        </td>
-                        <td className="px-5 py-4 text-navy">
-                          {row.contractType}
-                        </td>
-                        <td className="px-5 py-4">
-                          <span className="font-medium text-navy">
-                            {row.deployedCount.toLocaleString()}
-                          </span>
-                          <span className="text-muted">
-                            {" "}
-                            / {row.employeeCount.toLocaleString()}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          <span className="block">{row.startDate}</span>
-                          <span className="mt-1 block text-xs">
-                            {row.endDate
-                              ? `Ends ${row.endDate}`
-                              : "Open-ended"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 font-medium text-navy">
-                          {row.serviceFee}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={contractStatusTone[row.status]}>{row.status}</Pill>
-                        </td>
-                        <td className="px-5 py-4">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${row.title}`}
-                            widthClassName="w-52"
-                            items={[
-                              {
-                                label: "Edit Contract",
-                                onClick: () => setEditContract(row),
-                              },
-                              {
-                                label: "View Deployments",
-                                onClick: () => {
-                                  setTab("deployments");
-                                  setClientId(row.clientId);
-                                  setSearch("");
-                                  setDeploymentStatus("all");
-                                },
-                              },
-                              {
-                                label: "Renew Contract",
-                                separatorBefore: true,
-                                onClick: () => void renewContract(row),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        <span className="block font-semibold text-navy">
+                          {row.title}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted">
+                          {row.reference}
+                        </span>
+                      </button>
+                    ),
+                  },
+                  {
+                    id: "client",
+                    header: "Client",
+                    className: "text-muted",
+                    cell: (row) => row.clientCompany,
+                  },
+                  {
+                    id: "type",
+                    header: "Type",
+                    className: "text-navy",
+                    cell: (row) => row.contractType,
+                  },
+                  {
+                    id: "headcount",
+                    header: "Headcount",
+                    cell: (row) => (
+                      <>
+                        <span className="font-medium text-navy">
+                          {row.deployedCount.toLocaleString()}
+                        </span>
+                        <span className="text-muted">
+                          {" "}
+                          / {row.employeeCount.toLocaleString()}
+                        </span>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "term",
+                    header: "Term",
+                    className: "text-muted",
+                    cell: (row) => (
+                      <>
+                        <span className="block">{row.startDate}</span>
+                        <span className="mt-1 block text-xs">
+                          {row.endDate ? `Ends ${row.endDate}` : "Open-ended"}
+                        </span>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "fee",
+                    header: "Fee",
+                    className: "font-medium text-navy",
+                    cell: (row) => row.serviceFee,
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (row) => (
+                      <Pill tone={contractStatusTone[row.status]}>{row.status}</Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (row) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${row.title}`}
+                        widthClassName="w-52"
+                        items={[
+                          {
+                            label: "Edit Contract",
+                            onClick: () => setEditContract(row),
+                          },
+                          {
+                            label: "View Deployments",
+                            onClick: () => {
+                              setTab("deployments");
+                              setClientId(row.clientId);
+                              setSearch("");
+                              setDeploymentStatus("all");
+                            },
+                          },
+                          {
+                            label: "Renew Contract",
+                            separatorBefore: true,
+                            onClick: () => void renewContract(row),
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}
@@ -572,97 +588,113 @@ export function ContractsDeploymentsPage() {
             </>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[1120px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Employee</th>
-                      <th className="px-5 py-3 font-medium">Client</th>
-                      <th className="px-5 py-3 font-medium">Department</th>
-                      <th className="px-5 py-3 font-medium">Location</th>
-                      <th className="px-5 py-3 font-medium">Supervisor</th>
-                      <th className="px-5 py-3 font-medium">Start</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagedDeployments.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="border-t border-border align-top"
+              <DataTable
+                caption="Deployments"
+                rows={pagedDeployments}
+                rowKey={(row) => row.id}
+                tableClassName="min-w-[1120px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "employee",
+                    header: "Employee",
+                    cell: (row) => (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(`/employees/${row.employeeId}`)
+                        }
+                        className="text-left"
                       >
-                        <td className="px-5 py-4">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              router.push(`/employees/${row.employeeId}`)
-                            }
-                            className="text-left"
-                          >
-                            <span className="block font-semibold text-navy">
-                              {row.employeeName}
-                            </span>
-                            <span className="mt-1 block text-xs text-muted">
-                              {row.employeeNumber} · {row.jobTitle}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {row.clientCompany}
-                        </td>
-                        <td className="px-5 py-4 text-navy">
-                          {row.department}
-                        </td>
-                        <td className="px-5 py-4 text-muted">{row.location}</td>
-                        <td className="px-5 py-4 text-muted">
-                          {row.supervisor ?? "—"}
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          <span className="block">{row.startDate}</span>
-                          <span className="mt-1 block text-xs">
-                            {row.status === "Ended" && row.endDate
-                              ? `Ended ${row.endDate}`
-                              : row.expectedEndDate
-                                ? `Expected ${row.expectedEndDate}`
-                                : "Open-ended"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={deploymentStatusTone[row.status]}>{row.status}</Pill>
-                        </td>
-                        <td className="px-5 py-4">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${row.employeeName}`}
-                            widthClassName="w-52"
-                            items={[
-                              {
-                                label: "View Employee",
-                                onClick: () =>
-                                  router.push(`/employees/${row.employeeId}`),
-                              },
-                              ...(row.status === "Active"
-                                ? [
-                                    {
-                                      label: "Reassign",
-                                      onClick: () => setReassignTarget(row),
-                                    },
-                                    {
-                                      label: "End Deployment",
-                                      tone: "warning" as const,
-                                      separatorBefore: true,
-                                      onClick: () => setEndTarget(row),
-                                    },
-                                  ]
-                                : []),
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        <span className="block font-semibold text-navy">
+                          {row.employeeName}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted">
+                          {row.employeeNumber} · {row.jobTitle}
+                        </span>
+                      </button>
+                    ),
+                  },
+                  {
+                    id: "client",
+                    header: "Client",
+                    className: "text-muted",
+                    cell: (row) => row.clientCompany,
+                  },
+                  {
+                    id: "department",
+                    header: "Department",
+                    className: "text-navy",
+                    cell: (row) => row.department,
+                  },
+                  {
+                    id: "location",
+                    header: "Location",
+                    className: "text-muted",
+                    cell: (row) => row.location,
+                  },
+                  {
+                    id: "supervisor",
+                    header: "Supervisor",
+                    className: "text-muted",
+                    cell: (row) => row.supervisor ?? "—",
+                  },
+                  {
+                    id: "start",
+                    header: "Start",
+                    className: "text-muted",
+                    cell: (row) => (
+                      <>
+                        <span className="block">{row.startDate}</span>
+                        <span className="mt-1 block text-xs">
+                          {row.status === "Ended" && row.endDate
+                            ? `Ended ${row.endDate}`
+                            : row.expectedEndDate
+                              ? `Expected ${row.expectedEndDate}`
+                              : "Open-ended"}
+                        </span>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (row) => (
+                      <Pill tone={deploymentStatusTone[row.status]}>{row.status}</Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (row) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${row.employeeName}`}
+                        widthClassName="w-52"
+                        items={[
+                          {
+                            label: "View Employee",
+                            onClick: () =>
+                              router.push(`/employees/${row.employeeId}`),
+                          },
+                          ...(row.status === "Active"
+                            ? [
+                                {
+                                  label: "Reassign",
+                                  onClick: () => setReassignTarget(row),
+                                },
+                                {
+                                  label: "End Deployment",
+                                  tone: "warning" as const,
+                                  separatorBefore: true,
+                                  onClick: () => setEndTarget(row),
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}

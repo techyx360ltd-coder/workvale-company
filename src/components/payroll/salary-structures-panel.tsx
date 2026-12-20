@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Modal } from "@/components/ui/modal";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill } from "@/components/ui/pill";
 import {
   RowActionsMenu,
@@ -159,55 +160,67 @@ export function SalaryStructuresPanel() {
             description="Try adjusting search, readiness, or category filters."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-[900px] w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Employee</th>
-                  <th className="px-5 py-3 font-medium">Category</th>
-                  <th className="px-5 py-3 font-medium">Pay type</th>
-                  <th className="px-5 py-3 font-medium">Basic</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((row) => (
-                  <tr key={row.employeeId} className="border-t border-border">
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-navy">{row.employeeName}</p>
-                      <p className="text-xs text-muted">
-                        {row.employeeNumber}
-                        {row.jobTitle ? ` · ${row.jobTitle}` : ""}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3.5 capitalize text-navy">
-                      {row.category}
-                    </td>
-                    <td className="px-5 py-3.5 capitalize text-muted">
-                      {row.payType ?? "—"}
-                    </td>
-                    <td className="px-5 py-3.5 text-navy">
-                      {row.basicAmount != null
-                        ? formatMoney(row.basicAmount, row.currency ?? "NGN")
-                        : "—"}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <Pill tone={row.payrollReady ? "success" : "warning"}>
-                        {row.readinessLabel}
-                      </Pill>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <RowActionsMenu
-                        aria-label={`Actions for ${row.employeeName}`}
-                        items={actions(row)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Employee salary structures"
+            rows={items}
+            rowKey={(row) => row.employeeId}
+            tableClassName="min-w-[900px] whitespace-nowrap"
+            columns={[
+              {
+                id: "employee",
+                header: "Employee",
+                cell: (row) => (
+                  <>
+                    <p className="font-semibold text-navy">{row.employeeName}</p>
+                    <p className="text-xs text-muted">
+                      {row.employeeNumber}
+                      {row.jobTitle ? ` · ${row.jobTitle}` : ""}
+                    </p>
+                  </>
+                ),
+              },
+              {
+                id: "category",
+                header: "Category",
+                className: "capitalize text-navy",
+                cell: (row) => row.category,
+              },
+              {
+                id: "payType",
+                header: "Pay type",
+                className: "capitalize text-muted",
+                cell: (row) => row.payType ?? "—",
+              },
+              {
+                id: "basic",
+                header: "Basic",
+                className: "text-navy",
+                cell: (row) =>
+                  row.basicAmount != null
+                    ? formatMoney(row.basicAmount, row.currency ?? "NGN")
+                    : "—",
+              },
+              {
+                id: "status",
+                header: "Status",
+                cell: (row) => (
+                  <Pill tone={row.payrollReady ? "success" : "warning"}>
+                    {row.readinessLabel}
+                  </Pill>
+                ),
+              },
+              {
+                id: "actions",
+                header: "Actions",
+                cell: (row) => (
+                  <RowActionsMenu
+                    aria-label={`Actions for ${row.employeeName}`}
+                    items={actions(row)}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
       </section>
 
@@ -389,8 +402,9 @@ function StructureEditorModal({
     }
   }
 
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
   async function clearStructure() {
-    if (!window.confirm("Remove this salary structure?")) return;
     setSaving(true);
     try {
       if (scope === "employee") {
@@ -399,6 +413,7 @@ function StructureEditorModal({
         await deleteDeploymentSalaryStructure(scope);
       }
       toast.success("Structure cleared");
+      setConfirmClearOpen(false);
       await onSaved();
     } catch (error) {
       toast.error(
@@ -546,7 +561,7 @@ function StructureEditorModal({
             <button
               type="button"
               disabled={saving}
-              onClick={() => void clearStructure()}
+              onClick={() => setConfirmClearOpen(true)}
               className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-50"
             >
               Clear
@@ -554,6 +569,18 @@ function StructureEditorModal({
           </div>
         </div>
       )}
+      {confirmClearOpen ? (
+        <ConfirmDialog
+          title="Remove salary structure?"
+          description="This clears the custom salary structure for this scope."
+          confirmLabel="Remove"
+          busyLabel="Removing…"
+          tone="danger"
+          busy={saving}
+          onCancel={() => setConfirmClearOpen(false)}
+          onConfirm={() => void clearStructure()}
+        />
+      ) : null}
     </Modal>
   );
 }

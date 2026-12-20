@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -272,5 +273,70 @@ export function ConfirmDialog({
         </button>
       </div>
     </DialogFrame>
+  );
+}
+
+type PromptDialogProps = {
+  title: ReactNode;
+  description?: ReactNode;
+  label: string;
+  placeholder?: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  tone?: "primary" | "danger";
+  required?: boolean;
+  minLength?: number;
+  busy?: boolean;
+  busyLabel?: string;
+  onConfirm: (value: string) => void;
+  onCancel: () => void;
+};
+
+export function PromptDialog({
+  title,
+  description,
+  label,
+  placeholder,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  tone = "primary",
+  required = false,
+  minLength = 0,
+  busy = false,
+  busyLabel = "Working…",
+  onConfirm,
+  onCancel,
+}: PromptDialogProps) {
+  const [value, setValue] = useState("");
+  const inputId = useId();
+  const trimmed = value.trim();
+  const invalid = (required && trimmed.length === 0) || (minLength > 0 && trimmed.length < minLength);
+
+  return (
+    <ConfirmDialog
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      cancelLabel={cancelLabel}
+      tone={tone}
+      busy={busy}
+      busyLabel={busyLabel}
+      confirmDisabled={invalid}
+      onCancel={onCancel}
+      onConfirm={() => onConfirm(trimmed)}
+    >
+      <label htmlFor={inputId} className="block text-sm font-medium text-navy">
+        {label}
+      </label>
+      <textarea
+        id={inputId}
+        rows={3}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder={placeholder}
+        data-autofocus=""
+        className="mt-1.5 w-full rounded-xl border border-border bg-white px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+      />
+    </ConfirmDialog>
   );
 }

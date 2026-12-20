@@ -22,7 +22,7 @@ const ACCEPTED_TYPES = [
   "text/csv",
 ];
 
-const ACCEPTED_EXTENSIONS = [".csv"];
+const ACCEPTED_EXTENSIONS = [".xlsx", ".csv"];
 
 const CATEGORY_OPTIONS: { value: ImportCategory; label: string }[] = [
   { value: "internal", label: "Internal employees" },
@@ -458,7 +458,7 @@ export function ImportEmployeesModal({
       ref={inputRef}
       id={inputId}
       type="file"
-      accept=".csv,text/csv"
+      accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
       className="sr-only"
       disabled={!category || submitting}
       onChange={onPickChange}
@@ -515,7 +515,7 @@ export function ImportEmployeesModal({
             : "Select Excel file"}
       </span>
       <span className="mt-1 text-xs text-muted">
-        Drag and drop, or click to browse · CSV preferred · max 5 MB
+        Drag and drop, or click to browse · .xlsx or .csv · max 5 MB
       </span>
     </label>
 

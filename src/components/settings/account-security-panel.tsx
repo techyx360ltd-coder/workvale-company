@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
+import { DataTable } from "@/components/ui/data-table";
 import {
   NoteBanner,
   SettingsPanelBody,
@@ -423,33 +424,57 @@ function SessionsCard() {
           ) : history.length === 0 ? (
             <p className="text-sm text-muted">No sign-ins recorded yet.</p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Signed in</th>
-                    <th className="px-4 py-3 font-medium">Device</th>
-                    <th className="px-4 py-3 font-medium">Location</th>
-                    <th className="px-4 py-3 font-medium">IP address</th>
-                    <th className="px-4 py-3 font-medium">Two-step</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.map((item) => (
-                    <tr key={item.id} className="border-t border-border">
-                      <td className="px-4 py-3 text-navy">{formatDateTime(item.signedInAt)}</td>
-                      <td className="px-4 py-3 text-navy">{describeDevice(item.userAgent)}</td>
-                      <td className="px-4 py-3 text-muted">{item.location ?? "—"}</td>
-                      <td className="px-4 py-3 text-muted">{item.ip ?? "—"}</td>
-                      <td className="px-4 py-3 text-muted">{item.mfaVerified ? "Yes" : "No"}</td>
-                      <td className="px-4 py-3 text-muted">
-                        {item.current ? "This device" : item.active ? "Active" : endedReasonLabel(item.endedReason)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="overflow-hidden rounded-xl border border-border">
+              <DataTable
+                caption="Recent sign-ins"
+                rows={history}
+                rowKey={(item) => item.id}
+                density="compact"
+                tableClassName="min-w-[620px]"
+                columns={[
+                  {
+                    id: "signedIn",
+                    header: "Signed in",
+                    className: "text-navy",
+                    cell: (item) => formatDateTime(item.signedInAt),
+                  },
+                  {
+                    id: "device",
+                    header: "Device",
+                    className: "text-navy",
+                    cell: (item) => describeDevice(item.userAgent),
+                  },
+                  {
+                    id: "location",
+                    header: "Location",
+                    className: "text-muted",
+                    cell: (item) => item.location ?? "—",
+                  },
+                  {
+                    id: "ip",
+                    header: "IP address",
+                    className: "text-muted",
+                    cell: (item) => item.ip ?? "—",
+                  },
+                  {
+                    id: "mfa",
+                    header: "Two-step",
+                    className: "text-muted",
+                    cell: (item) => (item.mfaVerified ? "Yes" : "No"),
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    className: "text-muted",
+                    cell: (item) =>
+                      item.current
+                        ? "This device"
+                        : item.active
+                          ? "Active"
+                          : endedReasonLabel(item.endedReason),
+                  },
+                ]}
+              />
             </div>
           )}
         </div>

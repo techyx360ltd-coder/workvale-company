@@ -1,5 +1,5 @@
-﻿import { TrainingDevelopmentPage } from "@/components/workforce/training-development-page";
+﻿import { redirect } from "next/navigation";
 
-export default function Page() {
-  return <TrainingDevelopmentPage />;
+export default function TrainingPage() {
+  redirect("/dashboard");
 }

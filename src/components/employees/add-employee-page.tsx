@@ -18,10 +18,11 @@ import {
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
-import { AddEmployeeStepper } from "@/components/employees/add-employee-stepper";
+import { Stepper } from "@/components/ui/stepper";
 import { ImportEmployeesModal } from "@/components/employees/import-employees-modal";
 import { organisationLabel } from "@/lib/company-session";
 import {
+  addEmployeeSteps,
   DOCUMENT_TYPE_OPTIONS,
   initialAddEmployeeForm,
   type AddEmployeeFormState,
@@ -103,6 +104,13 @@ export function AddEmployeePage() {
         ? [1, 2, 3, 4, 5, 6, 7, 8]
         : [1, 2, 3, 5, 6, 7, 8],
     [isOutsourced],
+  );
+  const stepperSteps = useMemo(
+    () =>
+      addEmployeeSteps
+        .map((item, index) => ({ ...item, number: index + 1 }))
+        .filter((item) => visibleSteps.includes(item.number)),
+    [visibleSteps],
   );
 
   const cityOptions =
@@ -487,9 +495,9 @@ export function AddEmployeePage() {
         {path === "manual" ? (
           <div className="grid gap-6 xl:grid-cols-[260px_minmax(0,1fr)]">
             <aside className="h-fit rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:sticky xl:top-24">
-              <AddEmployeeStepper
+              <Stepper
+                steps={stepperSteps}
                 currentStep={step}
-                visibleSteps={visibleSteps}
                 onStepSelect={selectStep}
               />
             </aside>

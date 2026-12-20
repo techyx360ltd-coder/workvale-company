@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createRealtimeSocket } from "@/lib/realtime";
 
-type LiveRefreshOptions = {
+export type LiveRefreshOptions = {
   /** Socket.IO event that means "your data is stale, re-fetch". */
   event: string;
   /** Safety-net poll while the tab is visible (ms). 0 disables it. */

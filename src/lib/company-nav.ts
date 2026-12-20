@@ -36,7 +36,6 @@ export const companyNavSections: CompanyNavSection[] = [
       { label: "Leave Management", href: "/leave" },
       { label: "Employee Requests", href: "/employee-requests" },
       { label: "Performance & Appraisals", href: "/performance" },
-      { label: "Training & Development", href: "/training" },
     ],
   },
   {
@@ -71,7 +70,8 @@ export const companyNavSections: CompanyNavSection[] = [
     id: "administration",
     label: "Administration",
     items: [
-      { label: "Reports & Analytics", href: "/reports-analytics" },
+      { label: "Reports", href: "/reports" },
+      { label: "Audit Logs", href: "/audit-logs" },
       { label: "Integrations", href: "/integrations" },
       { label: "Roles & Permissions", href: "/roles-permissions" },
       { label: "Approval Workflow", href: "/approval-workflow" },

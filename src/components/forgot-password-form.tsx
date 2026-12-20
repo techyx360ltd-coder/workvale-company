@@ -1,35 +1,35 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
 import { ArrowUpRightIcon } from "@/components/icons";
+import { TextField } from "@/components/ui/form-fields";
 import { forgotPasswordRequest } from "@/lib/api";
 import { toast } from "@/lib/toast";
-
-const inputClass =
-  "h-11 w-full rounded-xl border border-transparent bg-input px-4 text-[15px] text-navy outline-none transition placeholder:text-slate/50 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20";
+import {
+  type ForgotPasswordFormValues,
+  forgotPasswordSchema,
+} from "@/lib/validation/auth";
 
 export function ForgotPasswordForm() {
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const { register, handleSubmit, formState } = useForm<ForgotPasswordFormValues>({
+    resolver: zodResolver(forgotPasswordSchema),
+    mode: "onTouched",
+    defaultValues: { email: "" },
+  });
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const address = email.trim();
-    if (!address) return;
-
-    setLoading(true);
+  async function onSubmit(values: ForgotPasswordFormValues) {
     try {
-      await forgotPasswordRequest(address);
-      setSentTo(address);
+      await forgotPasswordRequest(values.email);
+      setSentTo(values.email);
     } catch (err) {
       toast.error(
         "Unable to send reset link",
         err instanceof Error ? err.message : "Try again shortly.",
       );
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -69,7 +69,8 @@ export function ForgotPasswordForm() {
 
   return (
     <form
-      onSubmit={(event) => void onSubmit(event)}
+      onSubmit={handleSubmit(onSubmit)}
+      noValidate
       className="animate-fade-up delay-2 mx-auto flex w-full max-w-[400px] flex-col lg:mx-0"
     >
       <h1 className="text-center font-sans text-[1.7rem] font-semibold tracking-normal text-navy sm:text-[1.85rem] lg:text-left">
@@ -80,29 +81,24 @@ export function ForgotPasswordForm() {
         reset it.
       </p>
 
-      <label className="mt-7 block">
-        <span className="mb-1.5 block text-sm font-semibold text-navy">
-          Email address
-        </span>
-        <input
+      <div className="mt-7">
+        <TextField
+          label="Email address"
           type="email"
-          name="email"
           autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
           placeholder="you@example.com"
-          className={inputClass}
+          error={formState.errors.email?.message}
+          {...register("email")}
         />
-      </label>
+      </div>
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={formState.isSubmitting}
         className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
       >
-        {loading ? "Sending…" : "Send reset link"}
-        {!loading ? <ArrowUpRightIcon className="h-4 w-4" /> : null}
+        {formState.isSubmitting ? "Sending…" : "Send reset link"}
+        {!formState.isSubmitting ? <ArrowUpRightIcon className="h-4 w-4" /> : null}
       </button>
 
       <p className="mt-6 text-center text-sm text-slate lg:text-left">

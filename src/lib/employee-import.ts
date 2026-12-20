@@ -1,3 +1,4 @@
+import { readSheet } from "read-excel-file/browser";
 import type {
   ApiEmployeeCategory,
   ApiEmployeeStatus,
@@ -89,28 +90,69 @@ function toHireDate(value: string) {
   return parsed.toISOString().slice(0, 10);
 }
 
+function cellToString(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? "" : value.toISOString().slice(0, 10);
+  }
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return "";
+}
+
+async function parseXlsx(file: File) {
+  const sheetRows = await readSheet(file);
+  const nonEmpty = sheetRows.filter((row) =>
+    row.some((value) => cellToString(value).length > 0),
+  );
+  if (nonEmpty.length === 0) {
+    return { headers: [] as string[], rows: [] as string[][] };
+  }
+  const headers = nonEmpty[0].map(cellToString);
+  const rows = nonEmpty.slice(1).map((row) => row.map(cellToString));
+  return { headers, rows };
+}
+
 export async function parseEmployeeImportFile(
   file: File,
   category: ApiEmployeeCategory,
 ): Promise<ParseEmployeeImportResult> {
   const lower = file.name.toLowerCase();
-  if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
+  if (lower.endsWith(".xls")) {
     return {
       rows: [],
       errors: [
-        "Excel workbooks are not parsed in-browser yet. Download the sample CSV, save your sheet as CSV, then upload that file.",
+        "Legacy .xls files are not supported. Save the workbook as .xlsx or .csv and upload again.",
       ],
     };
   }
-  if (!lower.endsWith(".csv")) {
+  if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
     return {
       rows: [],
-      errors: ["Upload a CSV file (or save your Excel sheet as CSV)."],
+      errors: ["Upload an Excel (.xlsx) or CSV (.csv) file."],
     };
   }
 
-  const text = await file.text();
-  const { headers, rows } = parseCsv(text);
+  let headers: string[];
+  let rows: string[][];
+  try {
+    if (lower.endsWith(".xlsx")) {
+      ({ headers, rows } = await parseXlsx(file));
+    } else {
+      const text = await file.text();
+      ({ headers, rows } = parseCsv(text));
+    }
+  } catch {
+    return {
+      rows: [],
+      errors: [
+        "Could not read the spreadsheet. Make sure it is a valid .xlsx or .csv file.",
+      ],
+    };
+  }
+
   if (headers.length === 0) {
     return { rows: [], errors: ["The file is empty."] };
   }

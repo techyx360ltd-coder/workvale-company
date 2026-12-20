@@ -1,9 +1,12 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
-import { ArrowUpRightIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { ArrowUpRightIcon } from "@/components/icons";
+import { FieldError, PasswordField, TextField } from "@/components/ui/form-fields";
 import {
   clearCompanySession,
   loginRequest,
@@ -11,22 +14,41 @@ import {
   verifyMfaRequest,
 } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import {
+  authenticatorCodeSchema,
+  type CodeFormValues,
+  deviceCodeSchema,
+  type LoginFormValues,
+  loginSchema,
+} from "@/lib/validation/auth";
 
 type Challenge =
   | { kind: "mfa"; token: string }
   | { kind: "device"; token: string; emailHint: string };
+
+const buttonClass =
+  "inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70";
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activated = searchParams.get("activated") === "1";
   const timedOut = searchParams.get("reason") === "idle";
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
-  const [mfaCode, setMfaCode] = useState("");
+
+  const credentials = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    mode: "onTouched",
+    defaultValues: { email: "", password: "" },
+  });
+  // Only one step is shown at a time, so its rules follow the current challenge.
+  const codeForm = useForm<CodeFormValues>({
+    resolver: zodResolver(
+      challenge?.kind === "device" ? deviceCodeSchema : authenticatorCodeSchema,
+    ),
+    mode: "onTouched",
+    defaultValues: { code: "" },
+  });
 
   useEffect(() => {
     if (!activated) return;
@@ -43,25 +65,23 @@ export function LoginForm() {
     router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setLoading(true);
-
+  async function onCredentials(values: LoginFormValues) {
     try {
-      const result = await loginRequest(email.trim(), password);
+      const result = await loginRequest(values.email, values.password);
 
       if (result.mfaRequired) {
+        codeForm.reset({ code: "" });
         setChallenge({ kind: "mfa", token: result.mfaToken });
-        setMfaCode("");
         return;
       }
       if (result.deviceVerificationRequired) {
+        // Local and dev APIs return the code so it can be filled in.
+        codeForm.reset({ code: result.devCode ?? "" });
         setChallenge({
           kind: "device",
           token: result.deviceToken,
           emailHint: result.emailHint,
         });
-        setMfaCode(result.devCode ?? "");
         return;
       }
 
@@ -71,20 +91,16 @@ export function LoginForm() {
         "Login failed",
         err instanceof Error ? err.message : "Check your email and password.",
       );
-    } finally {
-      setLoading(false);
     }
   }
 
-  async function onVerifyMfa(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function onVerify(values: CodeFormValues) {
     if (!challenge) return;
-    setLoading(true);
     try {
       if (challenge.kind === "mfa") {
-        await verifyMfaRequest(challenge.token, mfaCode.trim());
+        await verifyMfaRequest(challenge.token, values.code);
       } else {
-        await verifyDeviceRequest(challenge.token, mfaCode.trim());
+        await verifyDeviceRequest(challenge.token, values.code);
       }
       finishSignIn();
     } catch (err) {
@@ -95,16 +111,16 @@ export function LoginForm() {
       } else {
         toast.error("Verification failed", message);
       }
-    } finally {
-      setLoading(false);
     }
   }
 
   if (challenge) {
     const isDevice = challenge.kind === "device";
+    const { errors, isSubmitting } = codeForm.formState;
     return (
       <form
-        onSubmit={onVerifyMfa}
+        onSubmit={codeForm.handleSubmit(onVerify)}
+        noValidate
         className="animate-fade-up delay-2 mx-auto flex w-full max-w-[400px] flex-col lg:mx-0"
       >
         <h1 className="text-center font-sans text-[1.7rem] font-semibold tracking-normal text-navy sm:text-[1.85rem] lg:text-left">
@@ -116,34 +132,32 @@ export function LoginForm() {
             : "Open your authenticator app and enter the 6-digit code, or use one of your recovery codes."}
         </p>
 
-        <label className="mt-7 block">
-          <span className="mb-1.5 block text-sm font-semibold text-navy">
-            Verification code
-          </span>
-          <input
-            type="text"
-            name="code"
-            autoComplete="one-time-code"
-            autoFocus
-            required
-            maxLength={isDevice ? 6 : 20}
-            value={mfaCode}
-            onChange={(event) => setMfaCode(event.target.value)}
-            placeholder="123456"
-            className="h-11 w-full rounded-xl border border-transparent bg-input px-4 text-center text-lg tracking-[0.3em] text-navy outline-none transition placeholder:text-slate/50 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
-          />
-        </label>
+        <div className="mt-7">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold text-navy">
+              Verification code
+            </span>
+            <input
+              type="text"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={isDevice ? 6 : 20}
+              placeholder="123456"
+              aria-invalid={errors.code ? true : undefined}
+              aria-describedby={errors.code ? "code-error" : undefined}
+              className="h-11 w-full rounded-xl border border-transparent bg-input px-4 text-center text-lg tracking-[0.3em] text-navy outline-none transition placeholder:text-slate/50 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
+              {...codeForm.register("code")}
+            />
+          </label>
+          <FieldError id="code-error" message={errors.code?.message} />
+        </div>
 
-        <button
-          type="submit"
-          disabled={loading || mfaCode.trim().length < 6}
-          className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          {loading ? "Verifying…" : "Verify and sign in"}
+        <button type="submit" disabled={isSubmitting} className={`mt-6 ${buttonClass}`}>
+          {isSubmitting ? "Verifying…" : "Verify and sign in"}
         </button>
         <button
           type="button"
-          disabled={loading}
+          disabled={isSubmitting}
           onClick={() => setChallenge(null)}
           className="mt-4 text-sm font-semibold text-slate transition hover:text-navy"
         >
@@ -153,9 +167,11 @@ export function LoginForm() {
     );
   }
 
+  const { errors, isSubmitting } = credentials.formState;
   return (
     <form
-      onSubmit={onSubmit}
+      onSubmit={credentials.handleSubmit(onCredentials)}
+      noValidate
       className="animate-fade-up delay-2 mx-auto flex w-full max-w-[400px] flex-col lg:mx-0"
     >
       <h1 className="text-center font-sans text-[1.7rem] font-semibold tracking-normal text-navy sm:text-[1.85rem] lg:text-left">
@@ -175,52 +191,21 @@ export function LoginForm() {
       ) : null}
 
       <div className="mt-7 space-y-4">
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-semibold text-navy">
-            Email address
-          </span>
-          <input
-            type="email"
-            name="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            className="h-11 w-full rounded-xl border border-transparent bg-input px-4 text-[15px] text-navy outline-none transition placeholder:text-slate/50 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-semibold text-navy">
-            Password
-          </span>
-          <span className="relative block">
-            <input
-              type={showPassword ? "text" : "password"}
-              name="password"
-              autoComplete="current-password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter your password"
-              className="h-11 w-full rounded-xl border border-transparent bg-input px-4 pr-11 text-[15px] text-navy outline-none transition placeholder:text-slate/50 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-slate transition hover:text-navy"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              {showPassword ? (
-                <EyeIcon className="h-[18px] w-[18px]" />
-              ) : (
-                <EyeOffIcon className="h-[18px] w-[18px]" />
-              )}
-            </button>
-          </span>
-        </label>
+        <TextField
+          label="Email address"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          error={errors.email?.message}
+          {...credentials.register("email")}
+        />
+        <PasswordField
+          label="Password"
+          autoComplete="current-password"
+          placeholder="Enter your password"
+          error={errors.password?.message}
+          {...credentials.register("password")}
+        />
       </div>
 
       <div className="mt-2.5">
@@ -232,13 +217,9 @@ export function LoginForm() {
         </Link>
       </div>
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
-      >
-        {loading ? "Signing in…" : "Sign in"}
-        {!loading ? <ArrowUpRightIcon className="h-4 w-4" /> : null}
+      <button type="submit" disabled={isSubmitting} className={`mt-6 ${buttonClass}`}>
+        {isSubmitting ? "Signing in…" : "Sign in"}
+        {!isSubmitting ? <ArrowUpRightIcon className="h-4 w-4" /> : null}
       </button>
 
       <p className="mt-6 text-center text-sm text-slate lg:text-left">

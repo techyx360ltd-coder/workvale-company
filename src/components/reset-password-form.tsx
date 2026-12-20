@@ -1,27 +1,28 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
-import { ArrowUpRightIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
-import {
-  meetsPasswordPolicy,
-  PasswordPolicyChecklist,
-} from "@/components/password-policy-checklist";
+import { useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { ArrowUpRightIcon } from "@/components/icons";
+import { PasswordPolicyChecklist } from "@/components/password-policy-checklist";
+import { PasswordField } from "@/components/ui/form-fields";
 import {
   resetPasswordRequest,
   verifyResetTokenRequest,
   type PasswordPolicy,
 } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import {
+  type PasswordFormValues,
+  passwordWithConfirmSchema,
+} from "@/lib/validation/auth";
 
 type TokenState =
   | { status: "checking" }
   | { status: "invalid"; message: string }
   | { status: "ready"; email: string; passwordPolicy: PasswordPolicy | null };
-
-const inputClass =
-  "h-11 w-full rounded-xl border border-transparent bg-input px-4 pr-11 text-[15px] text-navy outline-none transition placeholder:text-slate/50 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20";
 
 const wrapperClass =
   "animate-fade-up delay-2 mx-auto flex w-full max-w-[400px] flex-col lg:mx-0";
@@ -40,11 +41,15 @@ export function ResetPasswordForm() {
           message: "This page needs a valid reset link from your email.",
         },
   );
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const policy = tokenState.status === "ready" ? tokenState.passwordPolicy : null;
+
+  // The schema follows the company's policy, which arrives after the token check.
+  const form = useForm<PasswordFormValues>({
+    resolver: zodResolver(passwordWithConfirmSchema(policy)),
+    mode: "onTouched",
+    defaultValues: { password: "", confirmPassword: "" },
+  });
+  const password = useWatch({ control: form.control, name: "password" }) ?? "";
 
   useEffect(() => {
     if (!token) return;
@@ -74,21 +79,10 @@ export function ResetPasswordForm() {
     };
   }, [token]);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function onSubmit(values: PasswordFormValues) {
     if (!token) return;
-
-    if (password !== confirmPassword) {
-      toast.error(
-        "Passwords do not match",
-        "Re-enter the same password in both fields.",
-      );
-      return;
-    }
-
-    setLoading(true);
     try {
-      await resetPasswordRequest(token, password);
+      await resetPasswordRequest(token, values.password);
       toast.success("Password reset", "Sign in with your new password.");
       router.push("/login");
     } catch (err) {
@@ -96,8 +90,6 @@ export function ResetPasswordForm() {
         "Unable to reset password",
         err instanceof Error ? err.message : "Request a new reset link.",
       );
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -134,8 +126,9 @@ export function ResetPasswordForm() {
     );
   }
 
+  const { errors, isSubmitting } = form.formState;
   return (
-    <form onSubmit={(event) => void onSubmit(event)} className={wrapperClass}>
+    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className={wrapperClass}>
       <h1 className={titleClass}>Choose a new password</h1>
       <p className="mt-2 text-center text-sm leading-relaxed text-slate lg:text-left">
         Resetting the password for{" "}
@@ -144,87 +137,31 @@ export function ResetPasswordForm() {
       </p>
 
       <div className="mt-7 space-y-4">
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-semibold text-navy">
-            New password
-          </span>
-          <span className="relative block">
-            <input
-              type={showPassword ? "text" : "password"}
-              name="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              maxLength={72}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter a new password"
-              className={inputClass}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-slate transition hover:text-navy"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              {showPassword ? (
-                <EyeIcon className="h-[18px] w-[18px]" />
-              ) : (
-                <EyeOffIcon className="h-[18px] w-[18px]" />
-              )}
-            </button>
-          </span>
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-semibold text-navy">
-            Confirm password
-          </span>
-          <span className="relative block">
-            <input
-              type={showConfirmPassword ? "text" : "password"}
-              name="confirmPassword"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              maxLength={72}
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder="Re-enter your password"
-              className={inputClass}
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword((value) => !value)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-slate transition hover:text-navy"
-              aria-label={
-                showConfirmPassword ? "Hide password" : "Show password"
-              }
-            >
-              {showConfirmPassword ? (
-                <EyeIcon className="h-[18px] w-[18px]" />
-              ) : (
-                <EyeOffIcon className="h-[18px] w-[18px]" />
-              )}
-            </button>
-          </span>
-        </label>
+        <PasswordField
+          label="New password"
+          autoComplete="new-password"
+          placeholder="Enter a new password"
+          error={errors.password?.message}
+          {...form.register("password")}
+        />
+        <PasswordField
+          label="Confirm password"
+          autoComplete="new-password"
+          placeholder="Re-enter your password"
+          error={errors.confirmPassword?.message}
+          {...form.register("confirmPassword")}
+        />
       </div>
 
-      <PasswordPolicyChecklist
-        password={password}
-        policy={tokenState.passwordPolicy}
-      />
+      <PasswordPolicyChecklist password={password} policy={policy} />
 
       <button
         type="submit"
-        disabled={
-          loading || !meetsPasswordPolicy(password, tokenState.passwordPolicy)
-        }
+        disabled={isSubmitting}
         className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-bold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
       >
-        {loading ? "Saving…" : "Reset password"}
-        {!loading ? <ArrowUpRightIcon className="h-4 w-4" /> : null}
+        {isSubmitting ? "Saving…" : "Reset password"}
+        {!isSubmitting ? <ArrowUpRightIcon className="h-4 w-4" /> : null}
       </button>
     </form>
   );

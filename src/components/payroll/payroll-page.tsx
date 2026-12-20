@@ -9,8 +9,9 @@ import {
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Modal } from "@/components/ui/modal";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pill } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
 import { PayrollPeriodsPanel } from "@/components/payroll/payroll-periods-panel";
@@ -114,17 +115,25 @@ export function PayrollPage() {
     }
   }
 
+  const [deleteTarget, setDeleteTarget] = useState<ApiPayComponent | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
+
   async function remove(row: ApiPayComponent) {
-    if (!window.confirm(`Delete “${row.name}”?`)) return;
+    setDeleting(true);
     try {
       await deletePayComponent(row.id);
       toast.success("Component deleted", row.name);
+      setDeleteTarget(null);
       await refresh();
     } catch (error) {
       toast.error(
         "Unable to delete",
         error instanceof Error ? error.message : "Please try again.",
       );
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -142,7 +151,7 @@ export function PayrollPage() {
       items.push({
         label: "Delete",
         tone: "danger",
-        onClick: () => void remove(row),
+        onClick: () => setDeleteTarget(row),
       });
     }
     return items;
@@ -303,60 +312,69 @@ export function PayrollPage() {
                 description="Add allowances and deductions this company can attach to salary structures."
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-[860px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Component</th>
-                      <th className="px-5 py-3 font-medium">Kind</th>
-                      <th className="px-5 py-3 font-medium">Calculation</th>
-                      <th className="px-5 py-3 font-medium">Default</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {components.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="border-t border-border align-top"
-                      >
-                        <td className="px-5 py-3.5">
-                          <p className="font-semibold text-navy">{row.name}</p>
-                          <p className="text-xs text-muted">
-                            {row.code}
-                            {row.isSystem ? " · system" : ""}
-                          </p>
-                        </td>
-                        <td className="px-5 py-3.5 capitalize text-navy">
-                          {row.kind}
-                        </td>
-                        <td className="px-5 py-3.5 text-muted">
-                          {calculationLabel(row.calculation)}
-                        </td>
-                        <td className="px-5 py-3.5 text-navy">
-                          {row.calculation === "percentage_of_basic"
-                            ? `${row.percentage ?? 0}%`
-                            : row.defaultAmount != null
-                              ? formatAmount(row.defaultAmount)
-                              : "On employee"}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <Pill tone={row.isActive ? "success" : "muted"}>
-                            {row.isActive ? "Active" : "Inactive"}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${row.name}`}
-                            items={actions(row)}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Pay components"
+                rows={components}
+                rowKey={(row) => row.id}
+                tableClassName="min-w-[860px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "component",
+                    header: "Component",
+                    cell: (row) => (
+                      <>
+                        <p className="font-semibold text-navy">{row.name}</p>
+                        <p className="text-xs text-muted">
+                          {row.code}
+                          {row.isSystem ? " · system" : ""}
+                        </p>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "kind",
+                    header: "Kind",
+                    className: "capitalize text-navy",
+                    cell: (row) => row.kind,
+                  },
+                  {
+                    id: "calculation",
+                    header: "Calculation",
+                    className: "text-muted",
+                    cell: (row) => calculationLabel(row.calculation),
+                  },
+                  {
+                    id: "default",
+                    header: "Default",
+                    className: "text-navy",
+                    cell: (row) =>
+                      row.calculation === "percentage_of_basic"
+                        ? `${row.percentage ?? 0}%`
+                        : row.defaultAmount != null
+                          ? formatAmount(row.defaultAmount)
+                          : "On employee",
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (row) => (
+                      <Pill tone={row.isActive ? "success" : "muted"}>
+                        {row.isActive ? "Active" : "Inactive"}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (row) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${row.name}`}
+                        items={actions(row)}
+                      />
+                    ),
+                  },
+                ]}
+              />
             )}
           </section>
         ) : null}
@@ -372,6 +390,18 @@ export function PayrollPage() {
             toast.success("Component created", payload.name);
             await refresh();
           }}
+        />
+      ) : null}
+      {deleteTarget ? (
+        <ConfirmDialog
+          title={`Delete “${deleteTarget.name}”?`}
+          description="This permanently removes the pay component from your catalog."
+          confirmLabel="Delete"
+          busyLabel="Deleting…"
+          tone="danger"
+          busy={deleting}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void remove(deleteTarget)}
         />
       ) : null}
       {editing ? (

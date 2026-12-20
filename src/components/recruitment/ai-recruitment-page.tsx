@@ -13,6 +13,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import {
@@ -705,14 +706,12 @@ export function AiRecruitmentPage() {
                 <DraftTable
                   rows={paged as ApiAiDraft[]}
                   actions={draftActions}
-                  onOpen={setPreview}
                 />
               ) : (
                 <MatchTable
                   rows={paged as ApiAiMatch[]}
                   pinned={pinned}
                   actions={matchActions}
-                  onOpen={setDetail}
                 />
               )}
 
@@ -800,76 +799,87 @@ function MatchTable({
   rows,
   pinned,
   actions,
-  onOpen,
 }: {
   rows: ApiAiMatch[];
   pinned: string[];
   actions: (row: ApiAiMatch) => RowActionItem[];
-  onOpen: (row: ApiAiMatch) => void;
 }) {
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[920px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Candidate</th>
-            <th className="px-5 py-3 font-medium">Vacancy</th>
-            <th className="px-5 py-3 font-medium">Fit</th>
-            <th className="px-5 py-3 font-medium">Score</th>
-            <th className="px-5 py-3 font-medium">Why</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onOpen(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <Avatar initials={row.initials} accent={row.accent} />
-                  <div>
-                    <p className="font-semibold text-navy">
-                      {row.candidateName}
-                      {pinned.includes(row.id) ? (
-                        <span className="ml-2 text-xs font-semibold text-primary">
-                          Shortlisted
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-muted">{row.stageLabel}</p>
-                  </div>
+      <DataTable
+        stickyHeader
+        caption="AI candidate matches"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[920px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "candidate",
+            header: "Candidate",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} />
+                <div>
+                  <p className="font-semibold text-navy">
+                    {row.candidateName}
+                    {pinned.includes(row.id) ? (
+                      <span className="ml-2 text-xs font-semibold text-primary">
+                        Shortlisted
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-xs text-muted">{row.stageLabel}</p>
                 </div>
-              </td>
-              <td className="px-5 py-3.5">
+              </div>
+            ),
+          },
+          {
+            id: "vacancy",
+            header: "Vacancy",
+            cell: (row) => (
+              <>
                 <p className="text-navy">{row.vacancyTitle}</p>
                 <p className="text-xs text-muted">
                   {row.clientCompany ?? "Internal"}
                 </p>
-              </td>
-              <td className="px-5 py-3.5">
-                <Pill tone={fitTone[row.fit]}>{fitLabel[row.fit]}</Pill>
-              </td>
-              <td className="px-5 py-3.5 font-semibold text-navy">{row.score}</td>
-              <td className="max-w-xs px-5 py-3.5 whitespace-normal text-muted">
-                {row.reason}
-              </td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.candidateName}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </>
+            ),
+          },
+          {
+            id: "fit",
+            header: "Fit",
+            cell: (row) => (
+              <Pill tone={fitTone[row.fit]}>{fitLabel[row.fit]}</Pill>
+            ),
+          },
+          {
+            id: "score",
+            header: "Score",
+            className: "font-semibold text-navy",
+            cell: (row) => row.score,
+          },
+          {
+            id: "why",
+            header: "Why",
+            className: "max-w-xs whitespace-normal text-muted",
+            cell: (row) => row.reason,
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.candidateName}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -877,54 +887,67 @@ function MatchTable({
 function DraftTable({
   rows,
   actions,
-  onOpen,
 }: {
   rows: ApiAiDraft[];
   actions: (row: ApiAiDraft) => RowActionItem[];
-  onOpen: (row: ApiAiDraft) => void;
 }) {
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[760px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Draft</th>
-            <th className="px-5 py-3 font-medium">Kind</th>
-            <th className="px-5 py-3 font-medium">Vacancy</th>
-            <th className="px-5 py-3 font-medium">Updated</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onOpen(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5 font-semibold text-navy">{row.title}</td>
-              <td className="px-5 py-3.5 text-muted">{row.kindLabel}</td>
-              <td className="px-5 py-3.5 text-navy">{row.vacancyTitle}</td>
-              <td className="px-5 py-3.5 text-muted">{row.updatedLabel}</td>
-              <td className="px-5 py-3.5">
-                <Pill tone={draftStatusTone[row.status]}>
-                  {row.status === "ready" ? "Ready" : "Needs review"}
-                </Pill>
-              </td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.title}`}
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        stickyHeader
+        caption="AI drafts"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[760px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "draft",
+            header: "Draft",
+            className: "font-semibold text-navy",
+            cell: (row) => row.title,
+          },
+          {
+            id: "kind",
+            header: "Kind",
+            className: "text-muted",
+            cell: (row) => row.kindLabel,
+          },
+          {
+            id: "vacancy",
+            header: "Vacancy",
+            className: "text-navy",
+            cell: (row) => row.vacancyTitle,
+          },
+          {
+            id: "updated",
+            header: "Updated",
+            className: "text-muted",
+            cell: (row) => row.updatedLabel,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={draftStatusTone[row.status]}>
+                {row.status === "ready" ? "Ready" : "Needs review"}
+              </Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.title}`}
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

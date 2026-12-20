@@ -7,6 +7,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import {
@@ -603,7 +604,6 @@ export function TrainingDevelopmentPage() {
               rows={pagedEnrolments}
               empty={filteredEnrolments.length === 0}
               actions={enrolmentActions}
-              onSelect={setDetailEnrolment}
             />
           ) : null}
           {tab === "catalogue" ? (
@@ -611,7 +611,6 @@ export function TrainingDevelopmentPage() {
               rows={pagedCourses}
               empty={filteredCourses.length === 0}
               actions={courseActions}
-              onSelect={setDetailCourse}
             />
           ) : null}
           {tab === "sessions" ? (
@@ -619,7 +618,6 @@ export function TrainingDevelopmentPage() {
               rows={pagedSessions}
               empty={filteredSessions.length === 0}
               actions={sessionActions}
-              onSelect={setDetailSession}
             />
           ) : null}
 
@@ -705,12 +703,10 @@ function EnrolmentTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: TrainingEnrolment[];
   empty: boolean;
   actions: (row: TrainingEnrolment) => RowActionItem[];
-  onSelect: (row: TrainingEnrolment) => void;
 }) {
   if (empty) {
     return <EmptyList message="No enrolments match your filters." />;
@@ -718,65 +714,80 @@ function EnrolmentTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[960px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Employee</th>
-            <th className="px-5 py-3 font-medium">Reference</th>
-            <th className="px-5 py-3 font-medium">Course</th>
-            <th className="px-5 py-3 font-medium">Type</th>
-            <th className="px-5 py-3 font-medium">Progress</th>
-            <th className="px-5 py-3 font-medium">Due</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onSelect(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <Avatar initials={row.initials} accent={row.accent} />
-                  <div>
-                    <p className="font-semibold text-navy">{row.employeeName}</p>
-                    <p className="text-xs text-muted">
-                      {row.clientCompany ?? "Internal"} · {row.jobTitle}
-                    </p>
-                  </div>
+      <DataTable
+        stickyHeader
+        caption="Training enrolments"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[960px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "employee",
+            header: "Employee",
+            cell: (row) => (
+              <div className="flex items-center gap-3">
+                <Avatar initials={row.initials} accent={row.accent} />
+                <div>
+                  <p className="font-semibold text-navy">{row.employeeName}</p>
+                  <p className="text-xs text-muted">
+                    {row.clientCompany ?? "Internal"} · {row.jobTitle}
+                  </p>
                 </div>
-              </td>
-              <td className="px-5 py-3.5 font-medium text-navy">
-                {row.reference}
-              </td>
-              <td className="max-w-[220px] truncate px-5 py-3.5 text-navy">
-                {row.courseTitle}
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.courseType}</td>
-              <td className="px-5 py-3.5">
-                <ProgressBar value={row.progress} />
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.dueLabel}</td>
-              <td className="px-5 py-3.5">
-                <Pill tone={enrolmentStatusTone[row.status]}>{row.status}</Pill>
-              </td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.reference}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            ),
+          },
+          {
+            id: "reference",
+            header: "Reference",
+            className: "font-medium text-navy",
+            cell: (row) => row.reference,
+          },
+          {
+            id: "course",
+            header: "Course",
+            className: "max-w-[220px] truncate text-navy",
+            cell: (row) => row.courseTitle,
+          },
+          {
+            id: "type",
+            header: "Type",
+            className: "text-muted",
+            cell: (row) => row.courseType,
+          },
+          {
+            id: "progress",
+            header: "Progress",
+            cell: (row) => <ProgressBar value={row.progress} />,
+          },
+          {
+            id: "due",
+            header: "Due",
+            className: "text-muted",
+            cell: (row) => row.dueLabel,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={enrolmentStatusTone[row.status]}>{row.status}</Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.reference}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -785,12 +796,10 @@ function CourseTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: TrainingCourse[];
   empty: boolean;
   actions: (row: TrainingCourse) => RowActionItem[];
-  onSelect: (row: TrainingCourse) => void;
 }) {
   if (empty) {
     return <EmptyList message="No courses match your filters." />;
@@ -798,56 +807,77 @@ function CourseTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[880px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Course</th>
-            <th className="px-5 py-3 font-medium">Type</th>
-            <th className="px-5 py-3 font-medium">Delivery</th>
-            <th className="px-5 py-3 font-medium">Duration</th>
-            <th className="px-5 py-3 font-medium">Mandatory</th>
-            <th className="px-5 py-3 font-medium">Completion</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onSelect(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
+      <DataTable
+        stickyHeader
+        caption="Training courses"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[880px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "course",
+            header: "Course",
+            cell: (row) => (
+              <>
                 <p className="font-semibold text-navy">{row.title}</p>
                 <p className="text-xs text-muted">
                   {row.code} · {row.provider}
                 </p>
-              </td>
-              <td className="px-5 py-3.5 text-navy">{row.type}</td>
-              <td className="px-5 py-3.5 text-muted">{row.delivery}</td>
-              <td className="px-5 py-3.5 text-muted">{row.durationHours}h</td>
-              <td className="px-5 py-3.5 text-navy">
-                {row.mandatory ? "Yes" : "Optional"}
-              </td>
-              <td className="px-5 py-3.5 font-semibold text-navy">
-                {row.completedCount}/{row.enrolledCount}
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.status}</td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.code}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </>
+            ),
+          },
+          {
+            id: "type",
+            header: "Type",
+            className: "text-navy",
+            cell: (row) => row.type,
+          },
+          {
+            id: "delivery",
+            header: "Delivery",
+            className: "text-muted",
+            cell: (row) => row.delivery,
+          },
+          {
+            id: "duration",
+            header: "Duration",
+            className: "text-muted",
+            cell: (row) => `${row.durationHours}h`,
+          },
+          {
+            id: "mandatory",
+            header: "Mandatory",
+            className: "text-navy",
+            cell: (row) => (row.mandatory ? "Yes" : "Optional"),
+          },
+          {
+            id: "completion",
+            header: "Completion",
+            className: "font-semibold text-navy",
+            cell: (row) => `${row.completedCount}/${row.enrolledCount}`,
+          },
+          {
+            id: "status",
+            header: "Status",
+            className: "text-muted",
+            cell: (row) => row.status,
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.code}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -856,12 +886,10 @@ function SessionTable({
   rows,
   empty,
   actions,
-  onSelect,
 }: {
   rows: TrainingSession[];
   empty: boolean;
   actions: (row: TrainingSession) => RowActionItem[];
-  onSelect: (row: TrainingSession) => void;
 }) {
   if (empty) {
     return <EmptyList message="No sessions match your filters." />;
@@ -869,60 +897,80 @@ function SessionTable({
 
   return (
     <div className="max-h-[34rem] min-w-0 overflow-auto">
-      <table className="w-full min-w-[920px] text-left text-sm whitespace-nowrap">
-        <thead className="sticky top-0 z-10 bg-surface text-xs tracking-wide text-muted uppercase">
-          <tr>
-            <th className="px-5 py-3 font-medium">Session</th>
-            <th className="px-5 py-3 font-medium">Date</th>
-            <th className="px-5 py-3 font-medium">Location</th>
-            <th className="px-5 py-3 font-medium">Facilitator</th>
-            <th className="px-5 py-3 font-medium">Seats</th>
-            <th className="px-5 py-3 font-medium">Status</th>
-            <th className="px-5 py-3 text-right font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onSelect(row)}
-              className="cursor-pointer border-t border-border transition hover:bg-surface"
-            >
-              <td className="px-5 py-3.5">
+      <DataTable
+        stickyHeader
+        caption="Training sessions"
+        rows={rows}
+        rowKey={(row) => row.id}
+        tableClassName="min-w-[920px] whitespace-nowrap"
+        rowClassName="transition hover:bg-surface"
+        columns={[
+          {
+            id: "session",
+            header: "Session",
+            cell: (row) => (
+              <>
                 <p className="font-semibold text-navy">{row.title}</p>
                 <p className="text-xs text-muted">{row.courseTitle}</p>
-              </td>
-              <td className="px-5 py-3.5">
+              </>
+            ),
+          },
+          {
+            id: "date",
+            header: "Date",
+            cell: (row) => (
+              <>
                 <p className="text-navy">{row.dateLabel}</p>
                 <p className="text-xs text-muted">{row.timeLabel}</p>
-              </td>
-              <td className="px-5 py-3.5">
+              </>
+            ),
+          },
+          {
+            id: "location",
+            header: "Location",
+            cell: (row) => (
+              <>
                 <p className="text-navy">{row.location}</p>
                 <p className="text-xs text-muted">
                   {row.clientCompany ?? "Internal"}
                 </p>
-              </td>
-              <td className="px-5 py-3.5 text-muted">{row.facilitator}</td>
-              <td className="px-5 py-3.5 font-semibold text-navy">
-                {row.booked}/{row.capacity}
-              </td>
-              <td className="px-5 py-3.5">
-                <Pill tone={sessionStatusTone[row.status]}>{row.status}</Pill>
-              </td>
-              <td
-                className="px-5 py-3.5 text-right"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <RowActionsMenu
-                  aria-label={`Actions for ${row.title}`}
-                  widthClassName="w-52"
-                  items={actions(row)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </>
+            ),
+          },
+          {
+            id: "facilitator",
+            header: "Facilitator",
+            className: "text-muted",
+            cell: (row) => row.facilitator,
+          },
+          {
+            id: "seats",
+            header: "Seats",
+            className: "font-semibold text-navy",
+            cell: (row) => `${row.booked}/${row.capacity}`,
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) => (
+              <Pill tone={sessionStatusTone[row.status]}>{row.status}</Pill>
+            ),
+          },
+          {
+            id: "actions",
+            header: "Actions",
+            className: "text-right",
+            headerClassName: "text-right",
+            cell: (row) => (
+              <RowActionsMenu
+                aria-label={`Actions for ${row.title}`}
+                widthClassName="w-52"
+                items={actions(row)}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

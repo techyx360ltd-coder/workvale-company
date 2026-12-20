@@ -20,6 +20,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
@@ -420,78 +421,84 @@ export function ReportsAnalyticsPage() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[980px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Report</th>
-                      <th className="px-5 py-3 font-medium">Category</th>
-                      <th className="px-5 py-3 font-medium">Formats</th>
-                      <th className="px-5 py-3 font-medium">Last generated</th>
-                      <th className="px-5 py-3 font-medium">Schedule</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paged.map((report) => (
-                      <tr
-                        key={report.id}
-                        className="border-t border-border align-top"
-                      >
-                        <td className="px-5 py-4">
-                          <p className="max-w-[280px] font-semibold text-navy whitespace-normal">
-                            {report.name}
-                          </p>
-                          <p className="mt-1 max-w-[320px] text-xs text-muted whitespace-normal">
-                            {report.description}
-                          </p>
-                        </td>
-                        <td className="px-5 py-4">
-                          <CategoryPill category={report.category} />
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {report.formats.join(" · ")}
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {report.lastGenerated ?? "Never"}
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {report.schedule ?? "On demand"}
-                        </td>
-                        <td className="px-5 py-4">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${report.name}`}
-                            widthClassName="w-44"
-                            items={[
-                              {
-                                label: "Export CSV",
-                                onClick: () => runReport(report, "CSV"),
-                              },
-                              {
-                                label: "Export PDF",
-                                onClick: () => runReport(report, "PDF"),
-                              },
-                              {
-                                label: "Export Excel",
-                                onClick: () => runReport(report, "Excel"),
-                              },
-                              {
-                                label: "Schedule",
-                                separatorBefore: true,
-                                onClick: () =>
-                                  toast.info(
-                                    "Schedule report",
-                                    `${report.name} scheduling will be wired next.`,
-                                  ),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Reports"
+                rows={paged}
+                rowKey={(report) => report.id}
+                tableClassName="min-w-[980px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "report",
+                    header: "Report",
+                    cell: (report) => (
+                      <>
+                        <p className="max-w-[280px] font-semibold text-navy whitespace-normal">
+                          {report.name}
+                        </p>
+                        <p className="mt-1 max-w-[320px] text-xs text-muted whitespace-normal">
+                          {report.description}
+                        </p>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "category",
+                    header: "Category",
+                    cell: (report) => <CategoryPill category={report.category} />,
+                  },
+                  {
+                    id: "formats",
+                    header: "Formats",
+                    className: "text-muted",
+                    cell: (report) => report.formats.join(" · "),
+                  },
+                  {
+                    id: "lastGenerated",
+                    header: "Last generated",
+                    className: "text-muted",
+                    cell: (report) => report.lastGenerated ?? "Never",
+                  },
+                  {
+                    id: "schedule",
+                    header: "Schedule",
+                    className: "text-muted",
+                    cell: (report) => report.schedule ?? "On demand",
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (report) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${report.name}`}
+                        widthClassName="w-44"
+                        items={[
+                          {
+                            label: "Export CSV",
+                            onClick: () => runReport(report, "CSV"),
+                          },
+                          {
+                            label: "Export PDF",
+                            onClick: () => runReport(report, "PDF"),
+                          },
+                          {
+                            label: "Export Excel",
+                            onClick: () => runReport(report, "Excel"),
+                          },
+                          {
+                            label: "Schedule",
+                            separatorBefore: true,
+                            onClick: () =>
+                              toast.info(
+                                "Schedule report",
+                                `${report.name} scheduling will be wired next.`,
+                              ),
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}

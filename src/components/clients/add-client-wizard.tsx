@@ -8,7 +8,7 @@ import {
   SetStateAction,
   useState,
 } from "react";
-import { AddClientStepper } from "@/components/clients/add-client-stepper";
+import { Stepper } from "@/components/ui/stepper";
 import {
   FieldInput,
   FieldSelect,
@@ -17,6 +17,7 @@ import {
   SectionIntro,
 } from "@/components/clients/form-fields";
 import {
+  addClientSteps,
   clientIndustryOptions,
   clientStatusOptions,
   initialAddClientForm,
@@ -176,7 +177,11 @@ export function AddClientWizard() {
         className="grid gap-6 xl:grid-cols-[260px_minmax(0,1fr)]"
       >
         <aside className="h-fit rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)] xl:sticky xl:top-24">
-          <AddClientStepper currentStep={step} onStepSelect={selectStep} />
+          <Stepper
+            steps={addClientSteps}
+            currentStep={step}
+            onStepSelect={selectStep}
+          />
         </aside>
 
         <div className="space-y-6">

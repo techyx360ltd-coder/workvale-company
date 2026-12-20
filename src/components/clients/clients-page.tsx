@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
@@ -7,6 +12,7 @@ import { useCompanySession } from "@/components/dashboard/company-session-provid
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
@@ -14,6 +20,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { listClientsPage, updateClient } from "@/lib/api";
 import { mapClient, toApiClientStatus } from "@/lib/client-map";
+import { queryKeys } from "@/lib/query-keys";
 import {
   clientQuickTabs,
   type ClientQuickTab,
@@ -22,6 +29,7 @@ import {
   type ContractStatus,
 } from "@/lib/demo-clients";
 import { toast } from "@/lib/toast";
+import { useQueryErrorToast } from "@/lib/use-query-error-toast";
 
 const clientStatusTone: Record<ClientStatus, PillTone> = {
   Active: "success",
@@ -36,11 +44,10 @@ const contractStatusTone: Record<ContractStatus, PillTone> = {
 
 export function ClientsPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { can } = useCompanySession();
   const canCreate = can("clients.create");
   const { openSidebar } = useDashboardShell();
-  const [clients, setClients] = useState<ClientRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [quickTab, setQuickTab] = useState<ClientQuickTab>("all");
   const [status, setStatus] = useState<ClientStatus | "all">("all");
@@ -51,47 +58,30 @@ export function ClientsPage() {
   const [accountManager, setAccountManager] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [serverTotal, setServerTotal] = useState(0);
 
-  async function refresh(targetPage = page, targetLimit = pageSize) {
-    const apiStatus =
+  const pageParams = {
+    page,
+    limit: pageSize,
+    status:
       status === "Active" || quickTab === "active"
-        ? "active"
+        ? ("active" as const)
         : status === "Inactive" || quickTab === "inactive"
-          ? "inactive"
-          : undefined;
-    const res = await listClientsPage({
-      page: targetPage,
-      limit: targetLimit,
-      status: apiStatus,
-      search: search.trim() || undefined,
-    });
-    setClients(res.items.map(mapClient));
-    setServerTotal(res.meta.total);
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      try {
-        await refresh(page, pageSize);
-      } catch (error) {
-        if (!cancelled) {
-          toast.error(
-            "Unable to load clients",
-            error instanceof Error ? error.message : "Please try again.",
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [page, pageSize, search, status, quickTab]);
+          ? ("inactive" as const)
+          : undefined,
+    search: search.trim() || undefined,
+  };
+  const clientsQuery = useQuery({
+    queryKey: queryKeys.clients.page(pageParams),
+    queryFn: () => listClientsPage(pageParams),
+    placeholderData: keepPreviousData,
+  });
+  const loading = clientsQuery.isPending;
+  const serverTotal = clientsQuery.data?.meta.total ?? 0;
+  const clients = useMemo(
+    () => clientsQuery.data?.items.map(mapClient) ?? [],
+    [clientsQuery.data],
+  );
+  useQueryErrorToast(clientsQuery.error, "Unable to load clients");
 
   const industries = useMemo(
     () => Array.from(new Set(clients.map((client) => client.industry))).sort(),
@@ -243,7 +233,10 @@ export function ClientsPage() {
         nextStatus === "Active" ? "Client reactivated" : "Client deactivated",
         client.name,
       );
-      await refresh();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.clients.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+      ]);
     } catch (error) {
       toast.error(
         "Unable to update client",
@@ -444,109 +437,116 @@ export function ClientsPage() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="min-w-[960px] w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Client Company</th>
-                      <th className="px-5 py-3 font-medium">Active Employees</th>
-                      <th className="px-5 py-3 font-medium">Active Contracts</th>
-                      <th className="px-5 py-3 font-medium">Contract Status</th>
-                      <th className="px-5 py-3 font-medium">Account Manager</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paged.map((client) => (
-                      <tr
-                        key={client.id}
-                        className="border-t border-border align-top"
+              <DataTable
+                caption="Client companies"
+                rows={paged}
+                rowKey={(client) => client.id}
+                tableClassName="min-w-[960px] whitespace-nowrap"
+                columns={[
+                  {
+                    id: "client",
+                    header: "Client Company",
+                    cell: (client) => (
+                      <button
+                        type="button"
+                        onClick={() => openClient(client)}
+                        className="flex items-start gap-3 text-left"
                       >
-                        <td className="px-5 py-4">
-                          <button
-                            type="button"
-                            onClick={() => openClient(client)}
-                            className="flex items-start gap-3 text-left"
-                          >
-                            <span
-                              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
-                              style={{ backgroundColor: client.accent }}
-                            >
-                              {client.initials}
-                            </span>
-                            <span>
-                              <span className="block font-semibold text-navy">
-                                {client.name}
-                              </span>
-                              <span className="block text-xs text-muted">
-                                {client.industry} · {client.city}
-                              </span>
-                              <span className="mt-1 block text-xs text-muted">
-                                {client.email}
-                              </span>
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-5 py-4 font-medium text-navy">
-                          {client.activeEmployees.toLocaleString()}
-                        </td>
-                        <td className="px-5 py-4 text-navy">
-                          {client.activeContracts}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={contractStatusTone[client.contractStatus]}>
-                            {client.contractStatus}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4 text-muted">
-                          {client.accountManager}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Pill tone={clientStatusTone[client.status]}>
-                            {client.status}
-                          </Pill>
-                        </td>
-                        <td className="px-5 py-4">
-                          <RowActionsMenu
-                            aria-label={`Actions for ${client.name}`}
-                            widthClassName="w-52"
-                            items={[
-                              {
-                                label: "View Client",
-                                onClick: () => openClient(client),
-                              },
-                              {
-                                label: "View Contracts",
-                                onClick: () =>
-                                  router.push("/contracts-deployments"),
-                              },
-                              {
-                                label: "View Deployed Employees",
-                                onClick: () => router.push("/employees"),
-                              },
-                              {
-                                label: "Manage Invoices",
-                                onClick: () =>
-                                  router.push("/client-invoicing"),
-                              },
-                              {
-                                label:
-                                  client.status === "Active"
-                                    ? "Deactivate Client"
-                                    : "Reactivate Client",
-                                tone: "warning",
-                                separatorBefore: true,
-                                onClick: () => void toggleClientStatus(client),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        <span
+                          className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                          style={{ backgroundColor: client.accent }}
+                        >
+                          {client.initials}
+                        </span>
+                        <span>
+                          <span className="block font-semibold text-navy">
+                            {client.name}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {client.industry} · {client.city}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted">
+                            {client.email}
+                          </span>
+                        </span>
+                      </button>
+                    ),
+                  },
+                  {
+                    id: "employees",
+                    header: "Active Employees",
+                    className: "font-medium text-navy",
+                    cell: (client) => client.activeEmployees.toLocaleString(),
+                  },
+                  {
+                    id: "contracts",
+                    header: "Active Contracts",
+                    className: "text-navy",
+                    cell: (client) => client.activeContracts,
+                  },
+                  {
+                    id: "contractStatus",
+                    header: "Contract Status",
+                    cell: (client) => (
+                      <Pill tone={contractStatusTone[client.contractStatus]}>
+                        {client.contractStatus}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "manager",
+                    header: "Account Manager",
+                    className: "text-muted",
+                    cell: (client) => client.accountManager,
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    cell: (client) => (
+                      <Pill tone={clientStatusTone[client.status]}>
+                        {client.status}
+                      </Pill>
+                    ),
+                  },
+                  {
+                    id: "actions",
+                    header: "Actions",
+                    cell: (client) => (
+                      <RowActionsMenu
+                        aria-label={`Actions for ${client.name}`}
+                        widthClassName="w-52"
+                        items={[
+                          {
+                            label: "View Client",
+                            onClick: () => openClient(client),
+                          },
+                          {
+                            label: "View Contracts",
+                            onClick: () => router.push("/contracts-deployments"),
+                          },
+                          {
+                            label: "View Deployed Employees",
+                            onClick: () => router.push("/employees"),
+                          },
+                          {
+                            label: "Manage Invoices",
+                            onClick: () => router.push("/client-invoicing"),
+                          },
+                          {
+                            label:
+                              client.status === "Active"
+                                ? "Deactivate Client"
+                                : "Reactivate Client",
+                            tone: "warning",
+                            separatorBefore: true,
+                            onClick: () => void toggleClientStatus(client),
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}

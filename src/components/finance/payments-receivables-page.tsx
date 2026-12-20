@@ -7,6 +7,7 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pill, type PillTone } from "@/components/ui/pill";
 import { StatCard } from "@/components/ui/stat-card";
@@ -957,35 +958,41 @@ function PayrollPayoutsList({
 
           {period.records.length > 0 ? (
             <div className="mt-4 overflow-auto rounded-xl border border-border bg-white">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">Employee</th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 font-medium">Net pay</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {period.records.map((row) => (
-                    <tr key={row.id} className="border-t border-border">
-                      <td className="px-4 py-2.5">
+              <DataTable
+                caption={`Payable payroll records for ${period.name}`}
+                rows={period.records}
+                rowKey={(row) => row.id}
+                density="compact"
+                tableClassName="min-w-[640px]"
+                columns={[
+                  {
+                    id: "employee",
+                    header: "Employee",
+                    cell: (row) => (
+                      <>
                         <p className="font-semibold text-navy">
                           {row.employeeName}
                         </p>
                         <p className="text-xs text-muted">
                           {row.employeeNumber}
                         </p>
-                      </td>
-                      <td className="px-4 py-2.5 capitalize text-muted">
-                        {row.paymentStatus}
-                      </td>
-                      <td className="px-4 py-2.5 font-semibold text-navy">
-                        {formatMoney(row.netPay, period.currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </>
+                    ),
+                  },
+                  {
+                    id: "status",
+                    header: "Status",
+                    className: "capitalize text-muted",
+                    cell: (row) => row.paymentStatus,
+                  },
+                  {
+                    id: "netPay",
+                    header: "Net pay",
+                    className: "font-semibold text-navy",
+                    cell: (row) => formatMoney(row.netPay, period.currency),
+                  },
+                ]}
+              />
               {period.payableRecordIds.length > period.records.length ? (
                 <p className="border-t border-border px-4 py-2 text-xs text-muted">
                   Showing first {period.records.length} of{" "}
