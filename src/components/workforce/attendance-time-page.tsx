@@ -6,6 +6,9 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { SubmitAttendanceModal } from "@/components/workforce/submit-attendance-modal";
 import {
   getDailyAttendance,
@@ -30,22 +33,13 @@ import {
 } from "@/lib/demo-attendance";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: AttendanceStatus }) {
-  const styles: Record<AttendanceStatus, string> = {
-    Present: "bg-primary-soft text-primary",
-    Absent: "bg-[#fdecee] text-danger",
-    Late: "bg-[#fff4e5] text-warning",
-    "On leave": "bg-[#eef2ff] text-[#2857FF]",
-    "Day off": "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const attendanceStatusTone: Record<AttendanceStatus, PillTone> = {
+  Present: "success",
+  Absent: "danger",
+  Late: "warning",
+  "On leave": "accent",
+  "Day off": "muted",
+};
 
 function Avatar({
   initials,
@@ -712,37 +706,6 @@ export function AttendanceTimePage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "success" | "warning" | "danger" | "muted";
-}) {
-  const hintClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : tone === "danger"
-          ? "text-danger"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy sm:text-3xl">
-        {value}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function EmptyList({ message }: { message: string }) {
   return (
     <div className="px-5 py-12 text-center">
@@ -800,7 +763,9 @@ function DailyList({
                   </div>
                 </td>
                 <td className="px-5 py-3.5">
-                  <StatusPill status={row.status} />
+                  <Pill tone={attendanceStatusTone[row.status]}>
+                    {row.status}
+                  </Pill>
                 </td>
                 <td className="px-5 py-3.5">
                   <p className="text-navy">
@@ -1023,7 +988,7 @@ function DailyDetail({
       </div>
 
       <div className="mt-4">
-        <StatusPill status={record.status} />
+        <Pill tone={attendanceStatusTone[record.status]}>{record.status}</Pill>
       </div>
 
       <dl className="mt-5 space-y-3 text-sm">
@@ -1229,71 +1194,14 @@ function EditAttendanceModal({
   const [notes, setNotes] = useState(record.notes ?? "");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/40 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-        <h2 className="text-lg font-semibold text-navy">Edit attendance</h2>
-        <p className="mt-1 text-sm text-muted">
-          {record.employeeName} · {record.dateLabel}
-        </p>
-        <div className="mt-4 space-y-3">
-          <CustomSelect
-            label="Status"
-            value={status}
-            onChange={(value) => setStatus(value as AttendanceStatus)}
-            options={attendanceStatusOptions.map((option) => ({
-              value: option,
-              label: option,
-            }))}
-          />
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-muted">
-              Clock in
-            </span>
-            <input
-              type="time"
-              value={clockIn}
-              onChange={(event) => setClockIn(event.target.value)}
-              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-muted">
-              Clock out
-            </span>
-            <input
-              type="time"
-              value={clockOut}
-              onChange={(event) => setClockOut(event.target.value)}
-              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-muted">
-              Overtime hours
-            </span>
-            <input
-              type="number"
-              min={0}
-              max={24}
-              step={0.1}
-              value={overtimeHours}
-              onChange={(event) => setOvertimeHours(event.target.value)}
-              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-muted">
-              Notes
-            </span>
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={3}
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
+    <Modal
+      title="Edit attendance"
+      description={`${record.employeeName} · ${record.dateLabel}`}
+      onClose={onClose}
+      size="sm"
+      bodyClassName="space-y-3 p-6"
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
@@ -1317,8 +1225,65 @@ function EditAttendanceModal({
           >
             {saving ? "Saving…" : "Save"}
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <CustomSelect
+        label="Status"
+        value={status}
+        onChange={(value) => setStatus(value as AttendanceStatus)}
+        options={attendanceStatusOptions.map((option) => ({
+          value: option,
+          label: option,
+        }))}
+      />
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-medium text-muted">
+          Clock in
+        </span>
+        <input
+          type="time"
+          value={clockIn}
+          onChange={(event) => setClockIn(event.target.value)}
+          className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-medium text-muted">
+          Clock out
+        </span>
+        <input
+          type="time"
+          value={clockOut}
+          onChange={(event) => setClockOut(event.target.value)}
+          className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-medium text-muted">
+          Overtime hours
+        </span>
+        <input
+          type="number"
+          min={0}
+          max={24}
+          step={0.1}
+          value={overtimeHours}
+          onChange={(event) => setOvertimeHours(event.target.value)}
+          className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-medium text-muted">
+          Notes
+        </span>
+        <textarea
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          rows={3}
+          className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+    </Modal>
   );
 }

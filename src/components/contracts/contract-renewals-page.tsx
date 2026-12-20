@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
+import { Pill } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   listContractRenewals,
   notifyContractRenewals,
@@ -150,19 +152,19 @@ export function ContractRenewalsPage() {
             label="Needs attention"
             value={stats.attention}
             hint={loading ? "Loading…" : "Overdue + due within 45 days"}
-            hintTone={stats.attention > 0 ? "warning" : "success"}
+            tone={stats.attention > 0 ? "warning" : "success"}
           />
           <StatCard
             label="Overdue"
             value={stats.overdue}
             hint="Past renewal or end date"
-            hintTone={stats.overdue > 0 ? "danger" : "muted"}
+            tone={stats.overdue > 0 ? "danger" : "muted"}
           />
           <StatCard
             label="Due soon"
             value={stats.dueSoon}
             hint="Within the next 45 days"
-            hintTone={stats.dueSoon > 0 ? "warning" : "muted"}
+            tone={stats.dueSoon > 0 ? "warning" : "muted"}
           />
           <StatCard
             label="Upcoming"
@@ -263,17 +265,7 @@ function RenewalSection({
                       {formatFocusDate(row.focusDate)}
                     </td>
                     <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          tone === "danger"
-                            ? "bg-[#fdecee] text-danger"
-                            : tone === "warning"
-                              ? "bg-[#fff4e5] text-warning"
-                              : "bg-surface text-muted"
-                        }`}
-                      >
-                        {row.daysLabel}
-                      </span>
+                      <Pill tone={tone}>{row.daysLabel}</Pill>
                     </td>
                     <td className="px-5 py-4 text-navy">
                       {mapped.deployedCount} / {mapped.employeeCount}
@@ -303,34 +295,5 @@ function RenewalSection({
         </div>
       )}
     </section>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }

@@ -18,7 +18,10 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   citiesForNigeriaState,
@@ -88,33 +91,15 @@ function mapLocation(row: ApiLocation): LocationRecord {
   };
 }
 
-function StatusPill({ status }: { status: OrgStructureStatus }) {
-  const styles: Record<OrgStructureStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    Inactive: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const statusTone: Record<OrgStructureStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+};
 
-function ScopePill({ scope }: { scope: OrgStructureScope }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        scope === "Internal"
-          ? "bg-[#e8eef8] text-navy"
-          : "bg-[#eef2ff] text-[#2857FF]"
-      }`}
-    >
-      {scope}
-    </span>
-  );
-}
+const scopeTone: Record<OrgStructureScope, PillTone> = {
+  Internal: "navy",
+  Client: "accent",
+};
 
 export function DepartmentsLocationsPage() {
   const router = useRouter();
@@ -341,7 +326,7 @@ export function DepartmentsLocationsPage() {
             label="Departments"
             value={stats.departments}
             hint={`${stats.activeDepartments} active`}
-            hintTone="success"
+            tone="success"
           />
           <StatCard
             label="Client Departments"
@@ -352,7 +337,7 @@ export function DepartmentsLocationsPage() {
             label="Locations"
             value={stats.locations}
             hint={`${stats.activeLocations} active`}
-            hintTone="success"
+            tone="success"
           />
           <StatCard
             label="Client Locations"
@@ -546,7 +531,7 @@ export function DepartmentsLocationsPage() {
                           {row.code}
                         </td>
                         <td className="px-5 py-4">
-                          <ScopePill scope={row.scope} />
+                          <Pill tone={scopeTone[row.scope]}>{row.scope}</Pill>
                         </td>
                         <td className="px-5 py-4 text-muted">
                           {row.clientCompany ?? (
@@ -557,7 +542,7 @@ export function DepartmentsLocationsPage() {
                           {row.employeeCount.toLocaleString()}
                         </td>
                         <td className="px-5 py-4">
-                          <StatusPill status={row.status} />
+                          <Pill tone={statusTone[row.status]}>{row.status}</Pill>
                         </td>
                         <td className="px-5 py-4">
                           <RowActionsMenu
@@ -645,7 +630,7 @@ export function DepartmentsLocationsPage() {
                             "—"}
                         </td>
                         <td className="px-5 py-4">
-                          <ScopePill scope={row.scope} />
+                          <Pill tone={scopeTone[row.scope]}>{row.scope}</Pill>
                         </td>
                         <td className="px-5 py-4 text-muted">
                           {row.clientCompany ?? (
@@ -656,7 +641,7 @@ export function DepartmentsLocationsPage() {
                           {row.employeeCount.toLocaleString()}
                         </td>
                         <td className="px-5 py-4">
-                          <StatusPill status={row.status} />
+                          <Pill tone={statusTone[row.status]}>{row.status}</Pill>
                         </td>
                         <td className="px-5 py-4">
                           <RowActionsMenu
@@ -953,37 +938,14 @@ function StructureModalShell({
   wide?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        className={`max-h-[90vh] w-full overflow-y-auto rounded-2xl bg-white shadow-xl ${
-          wide ? "max-w-3xl" : "max-w-lg"
-        }`}
-      >
-        <div className="border-b border-border px-5 py-4 sm:px-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-navy">{title}</h2>
-              <p className="mt-1 text-sm text-muted">{description}</p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition hover:bg-surface hover:text-navy"
-            >
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden>
-                <path
-                  d="M5 5l10 10M15 5 5 15"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-        <div className="space-y-4 px-5 py-5 sm:px-6">{children}</div>
-        <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4 sm:px-6">
+    <Modal
+      title={title}
+      description={description}
+      onClose={onClose}
+      size={wide ? "xl" : "md"}
+      bodyClassName="space-y-4 p-6"
+      footer={
+        <>
           <button
             type="button"
             disabled={primaryDisabled}
@@ -999,38 +961,11 @@ function StructureModalShell({
           >
             Cancel
           </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
+        </>
+      }
+    >
+      {children}
+    </Modal>
   );
 }
 

@@ -8,16 +8,18 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   RowActionsMenu,
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createCompanyRole,
@@ -89,53 +91,27 @@ function sameSet(a: Set<string>, b: Set<string>) {
   return true;
 }
 
-function RoleStatusPill({ status }: { status: ApiCompanyRole["status"] }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        status === "active"
-          ? "bg-primary-soft text-primary"
-          : "bg-surface text-muted"
-      }`}
-    >
-      {status === "active" ? "Active" : "Inactive"}
-    </span>
-  );
-}
+const roleStatusTone: Record<ApiCompanyRole["status"], PillTone> = {
+  active: "success",
+  inactive: "muted",
+};
 
-function KindPill({ kind }: { kind: ApiCompanyRole["kind"] }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        kind === "system"
-          ? "bg-[#e8eef8] text-navy"
-          : "bg-[#eef2ff] text-[#2857FF]"
-      }`}
-    >
-      {kind === "system" ? "System" : "Custom"}
-    </span>
-  );
-}
+const kindTone: Record<ApiCompanyRole["kind"], PillTone> = {
+  system: "navy",
+  custom: "accent",
+};
 
-function StaffStatusPill({ status }: { status: ApiCompanyStaff["status"] }) {
-  const styles: Record<ApiCompanyStaff["status"], string> = {
-    active: "bg-primary-soft text-primary",
-    invited: "bg-[#fff4e5] text-warning",
-    suspended: "bg-[#fdecee] text-danger",
-  };
-  const labels: Record<ApiCompanyStaff["status"], string> = {
-    active: "Active",
-    invited: "Invited",
-    suspended: "Suspended",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {labels[status]}
-    </span>
-  );
-}
+const staffStatusTone: Record<ApiCompanyStaff["status"], PillTone> = {
+  active: "success",
+  invited: "warning",
+  suspended: "danger",
+};
+
+const staffStatusLabel: Record<ApiCompanyStaff["status"], string> = {
+  active: "Active",
+  invited: "Invited",
+  suspended: "Suspended",
+};
 
 export function RolesPermissionsPage() {
   return (
@@ -576,7 +552,7 @@ function RolesPermissionsContent() {
             label="Staff Assigned"
             value={stats.assigned}
             hint={`${stats.active} active roles`}
-            hintTone="success"
+            tone="success"
           />
         </div>
 
@@ -730,7 +706,9 @@ function RolesPermissionsContent() {
                             </div>
                           </td>
                           <td className="px-5 py-4">
-                            <KindPill kind={role.kind} />
+                            <Pill tone={kindTone[role.kind]}>
+                              {role.kind === "system" ? "System" : "Custom"}
+                            </Pill>
                           </td>
                           <td className="px-5 py-4 font-medium text-navy">
                             {role.memberCount}
@@ -739,7 +717,9 @@ function RolesPermissionsContent() {
                             {role.permissionIds.length}
                           </td>
                           <td className="px-5 py-4">
-                            <RoleStatusPill status={role.status} />
+                            <Pill tone={roleStatusTone[role.status]}>
+                              {role.status === "active" ? "Active" : "Inactive"}
+                            </Pill>
                           </td>
                           <td
                             className="px-5 py-4"
@@ -809,7 +789,9 @@ function RolesPermissionsContent() {
                           </td>
                           <td className="px-5 py-4 text-navy">{member.roleName}</td>
                           <td className="px-5 py-4">
-                            <StaffStatusPill status={member.status} />
+                            <Pill tone={staffStatusTone[member.status]}>
+                              {staffStatusLabel[member.status]}
+                            </Pill>
                           </td>
                           <td className="px-5 py-4 text-muted">
                             {formatLastActive(member)}
@@ -878,7 +860,9 @@ function RolesPermissionsContent() {
                     >
                       {selectedRole.name}
                     </h2>
-                    <RoleStatusPill status={selectedRole.status} />
+                    <Pill tone={roleStatusTone[selectedRole.status]}>
+                      {selectedRole.status === "active" ? "Active" : "Inactive"}
+                    </Pill>
                   </div>
                   <p className="mt-1 text-sm text-muted">
                     {selectedRole.description}
@@ -906,7 +890,9 @@ function RolesPermissionsContent() {
                 </button>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
-                <KindPill kind={selectedRole.kind} />
+                <Pill tone={kindTone[selectedRole.kind]}>
+                  {selectedRole.kind === "system" ? "System" : "Custom"}
+                </Pill>
                 <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
                   {selectedRole.memberCount} members
                 </span>
@@ -1063,81 +1049,6 @@ function RolesPermissionsContent() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success";
-}) {
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p
-        className={`mt-2 text-xs font-medium ${
-          hintTone === "success" ? "text-primary" : "text-muted"
-        }`}
-      >
-        {hint}
-      </p>
-    </article>
-  );
-}
-
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{title}</h3>
-            <p className="mt-1 text-sm text-muted">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function fieldClass() {
   return "mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
 }
@@ -1189,9 +1100,9 @@ function CreateRoleModal({
   }
 
   return (
-    <ModalShell
+    <Modal
       title="Create custom role"
-      subtitle="Start from an existing role, then fine-tune its permissions."
+      description="Start from an existing role, then fine-tune its permissions."
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1238,7 +1149,7 @@ function CreateRoleModal({
           Create role
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1283,9 +1194,9 @@ function InviteStaffModal({
   }
 
   return (
-    <ModalShell
+    <Modal
       title="Invite staff"
-      subtitle="They will receive a link to set their password and join your workspace."
+      description="They will receive a link to set their password and join your workspace."
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1342,7 +1253,7 @@ function InviteStaffModal({
           Send invite
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1381,9 +1292,9 @@ function ChangeRoleModal({
   }
 
   return (
-    <ModalShell
+    <Modal
       title="Change role"
-      subtitle={`${fullName(member)} · currently ${member.roleName}`}
+      description={`${fullName(member)} · currently ${member.roleName}`}
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1410,6 +1321,6 @@ function ChangeRoleModal({
           Save role
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }

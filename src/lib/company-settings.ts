@@ -12,6 +12,7 @@ export type SettingsSectionId =
   | "my-profile"
   | "account-security"
   | "subscription-billing"
+  | "company-verification"
   | "workspace-modules"
   | "notification-preferences";
 
@@ -60,6 +61,7 @@ export const settingsNavGroups: SettingsNavGroup[] = [
       { id: "company-information", label: "Company Information" },
       { id: "company-branding", label: "Company Branding" },
       { id: "regional-preferences", label: "Regional Preferences" },
+      { id: "company-verification", label: "Company Verification" },
     ],
   },
   {

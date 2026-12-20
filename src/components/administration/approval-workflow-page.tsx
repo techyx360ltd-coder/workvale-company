@@ -6,7 +6,10 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createApprovalWorkflow,
@@ -28,28 +31,11 @@ import {
 } from "@/lib/demo-approval-workflows";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: WorkflowStatus }) {
-  const styles: Record<WorkflowStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    Draft: "bg-[#fff4e5] text-warning",
-    Inactive: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
-
-function ModulePill({ module }: { module: WorkflowModule }) {
-  return (
-    <span className="inline-flex whitespace-nowrap rounded-full bg-[#e8eef8] px-2.5 py-1 text-xs font-semibold text-navy">
-      {module}
-    </span>
-  );
-}
+const workflowStatusTone: Record<WorkflowStatus, PillTone> = {
+  Active: "success",
+  Draft: "warning",
+  Inactive: "muted",
+};
 
 type CreateForm = {
   name: string;
@@ -387,13 +373,13 @@ export function ApprovalWorkflowPage() {
             label="Active"
             value={stats.active}
             hint="Currently in use"
-            hintTone="success"
+            tone="success"
           />
           <StatCard
             label="Draft"
             value={stats.draft}
             hint="Not yet published"
-            hintTone="warning"
+            tone="warning"
           />
           <StatCard
             label="Modules Covered"
@@ -527,13 +513,13 @@ export function ApprovalWorkflowPage() {
                               </button>
                             </td>
                             <td className="px-5 py-4">
-                              <ModulePill module={row.module} />
+                              <Pill tone="navy">{row.module}</Pill>
                             </td>
                             <td className="px-5 py-4 font-medium text-navy">
                               {row.stages.length}
                             </td>
                             <td className="px-5 py-4">
-                              <StatusPill status={row.status} />
+                              <Pill tone={workflowStatusTone[row.status]}>{row.status}</Pill>
                             </td>
                             <td className="px-5 py-4">
                               <RowActionsMenu
@@ -606,10 +592,10 @@ export function ApprovalWorkflowPage() {
                         {draft.description}
                       </p>
                     </div>
-                    <StatusPill status={draft.status} />
+                    <Pill tone={workflowStatusTone[draft.status]}>{draft.status}</Pill>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <ModulePill module={draft.module} />
+                    <Pill tone="navy">{draft.module}</Pill>
                     <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
                       Updated {draft.updatedAt}
                     </span>
@@ -807,68 +793,13 @@ export function ApprovalWorkflowPage() {
       </div>
 
       {createOpen ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-xl">
-            <div className="border-b border-border px-5 py-4">
-              <h2 className="text-lg font-semibold text-navy">Create workflow</h2>
-              <p className="mt-1 text-sm text-muted">
-                New workflows start as drafts until you activate them.
-              </p>
-            </div>
-            <div className="space-y-4 px-5 py-5">
-              <FieldInput
-                id="create-workflow-name"
-                label="Workflow name"
-                required
-                value={createForm.name}
-                onChange={(value) =>
-                  setCreateForm((prev) => ({ ...prev, name: value }))
-                }
-                placeholder="e.g. Sick leave approval"
-              />
-              <FieldSelect
-                label="Module"
-                value={createForm.module}
-                onChange={(value) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    module: value as WorkflowModule,
-                  }))
-                }
-                options={workflowModuleOptions}
-              />
-              <FieldInput
-                id="create-workflow-applies"
-                label="Applies to"
-                value={createForm.appliesTo}
-                onChange={(value) =>
-                  setCreateForm((prev) => ({ ...prev, appliesTo: value }))
-                }
-                placeholder="e.g. All leave types"
-              />
-              <FieldTextarea
-                id="create-workflow-description"
-                label="Description"
-                value={createForm.description}
-                onChange={(value) =>
-                  setCreateForm((prev) => ({ ...prev, description: value }))
-                }
-              />
-              <FieldSelect
-                label="Second stage"
-                value={createForm.stages[1] ?? "Company HR"}
-                onChange={(value) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    stages: ["Requester", value as ApprovalStageRole],
-                  }))
-                }
-                options={approvalStageRoleOptions.filter(
-                  (role) => role !== "Requester",
-                )}
-              />
-            </div>
-            <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4">
+        <Modal
+          title="Create workflow"
+          description="New workflows start as drafts until you activate them."
+          onClose={() => setCreateOpen(false)}
+          bodyClassName="space-y-4 p-6"
+          footer={
+            <>
               <button
                 type="button"
                 disabled={creating}
@@ -884,39 +815,62 @@ export function ApprovalWorkflowPage() {
               >
                 Cancel
               </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        >
+          <FieldInput
+            id="create-workflow-name"
+            label="Workflow name"
+            required
+            value={createForm.name}
+            onChange={(value) =>
+              setCreateForm((prev) => ({ ...prev, name: value }))
+            }
+            placeholder="e.g. Sick leave approval"
+          />
+          <FieldSelect
+            label="Module"
+            value={createForm.module}
+            onChange={(value) =>
+              setCreateForm((prev) => ({
+                ...prev,
+                module: value as WorkflowModule,
+              }))
+            }
+            options={workflowModuleOptions}
+          />
+          <FieldInput
+            id="create-workflow-applies"
+            label="Applies to"
+            value={createForm.appliesTo}
+            onChange={(value) =>
+              setCreateForm((prev) => ({ ...prev, appliesTo: value }))
+            }
+            placeholder="e.g. All leave types"
+          />
+          <FieldTextarea
+            id="create-workflow-description"
+            label="Description"
+            value={createForm.description}
+            onChange={(value) =>
+              setCreateForm((prev) => ({ ...prev, description: value }))
+            }
+          />
+          <FieldSelect
+            label="Second stage"
+            value={createForm.stages[1] ?? "Company HR"}
+            onChange={(value) =>
+              setCreateForm((prev) => ({
+                ...prev,
+                stages: ["Requester", value as ApprovalStageRole],
+              }))
+            }
+            options={approvalStageRoleOptions.filter(
+              (role) => role !== "Requester",
+            )}
+          />
+        </Modal>
       ) : null}
     </>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }

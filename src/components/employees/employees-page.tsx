@@ -8,12 +8,15 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { ImportEmployeesModal } from "@/components/employees/import-employees-modal";
 import {
   completeEmployeeOnboarding,
-  listEmployees,
+  listEmployeesPage,
   requestEmployeeOnboardingCorrections,
   sendEmployeeOnboardingInvite,
   updateEmployee,
@@ -33,35 +36,17 @@ import {
 import { mapEmployee, toApiEmployeeStatus } from "@/lib/employee-map";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: EmploymentStatus }) {
-  const styles: Record<EmploymentStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    Inactive: "bg-surface text-muted",
-    Terminated: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const employmentStatusTone: Record<EmploymentStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+  Terminated: "danger",
+};
 
-function CategoryPill({ category }: { category: EmploymentCategory }) {
-  const styles: Record<EmploymentCategory, string> = {
-    Internal: "bg-[#e8eef8] text-navy",
-    Outsourced: "bg-[#eef2ff] text-[#2857FF]",
-    Candidate: "bg-[#fff4e5] text-warning",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[category]}`}
-    >
-      {category}
-    </span>
-  );
-}
+const employmentCategoryTone: Record<EmploymentCategory, PillTone> = {
+  Internal: "navy",
+  Outsourced: "accent",
+  Candidate: "warning",
+};
 
 export function EmployeesPage() {
   return (
@@ -89,12 +74,40 @@ function EmployeesPageInner() {
   const [clientCompany, setClientCompany] = useState("all");
   const [department, setDepartment] = useState("all");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
+  const [serverTotal, setServerTotal] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
 
-  async function refresh() {
-    const rows = await listEmployees();
-    setEmployees(rows.map(mapEmployee));
+  async function refresh(targetPage = page, targetLimit = pageSize) {
+    const apiStatus =
+      status !== "all"
+        ? (status.toLowerCase() as "active" | "inactive" | "terminated")
+        : quickTab === "active"
+          ? "active"
+          : quickTab === "inactive"
+            ? "inactive"
+            : undefined;
+    const apiCategory =
+      category === "Outsourced"
+        ? "outsourced"
+        : category === "Internal"
+          ? "internal"
+          : category === "Candidate"
+            ? "candidate"
+            : undefined;
+    const res = await listEmployeesPage({
+      page: targetPage,
+      limit: targetLimit,
+      status: apiStatus,
+      category: apiCategory,
+      undeployed:
+        deployment === "Undeployed" || quickTab === "undeployed"
+          ? true
+          : undefined,
+      search: search.trim() || undefined,
+    });
+    setEmployees(res.items.map(mapEmployee));
+    setServerTotal(res.meta.total);
   }
 
   useEffect(() => {
@@ -102,7 +115,7 @@ function EmployeesPageInner() {
     async function load() {
       setLoading(true);
       try {
-        await refresh();
+        await refresh(page, pageSize);
       } catch (error) {
         if (!cancelled) {
           toast.error(
@@ -118,7 +131,7 @@ function EmployeesPageInner() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page, pageSize, search, status, category, deployment, quickTab]);
 
   const clients = useMemo(
     () =>
@@ -211,12 +224,10 @@ function EmployeesPageInner() {
     clientCompany !== "all" ||
     department !== "all";
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalItems = hasActiveFilters ? filtered.length : serverTotal;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const paged = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+  const paged = filtered;
 
   useEffect(() => {
     setPage(1);
@@ -394,7 +405,7 @@ function EmployeesPageInner() {
             label="Active Employees"
             value={stats.active}
             hint="Currently employed"
-            hintTone="success"
+            tone="success"
           />
           <StatCard
             label="Internal"
@@ -405,7 +416,7 @@ function EmployeesPageInner() {
             label="Deployed"
             value={stats.deployed}
             hint={`${stats.outsourced.toLocaleString()} outsourced total`}
-            hintTone="success"
+            tone="success"
           />
         </div>
 
@@ -607,7 +618,9 @@ function EmployeesPageInner() {
                           {employee.employeeId}
                         </td>
                         <td className="px-5 py-4">
-                          <CategoryPill category={employee.category} />
+                          <Pill tone={employmentCategoryTone[employee.category]}>
+                            {employee.category}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4 text-navy">
                           {employee.jobTitle}
@@ -621,7 +634,9 @@ function EmployeesPageInner() {
                           {employee.department}
                         </td>
                         <td className="px-5 py-4">
-                          <StatusPill status={employee.status} />
+                          <Pill tone={employmentStatusTone[employee.status]}>
+                            {employee.status}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4">
                           <RowActionsMenu
@@ -758,7 +773,7 @@ function EmployeesPageInner() {
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}
-                totalItems={filtered.length}
+                totalItems={totalItems}
                 itemLabel="employees"
                 onPageChange={setPage}
                 onPageSizeChange={(size) => {
@@ -798,78 +813,58 @@ function EmployeeProfileModal({
   onViewDeployment: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <Modal
+      title={
+        <>
+          <span className="block text-xs font-semibold tracking-wide text-primary uppercase">
+            {employee.employeeId}
+          </span>
+          <span className="mt-1 block">{fullName(employee)}</span>
+        </>
+      }
+      description={employee.jobTitle}
+      onClose={onClose}
+      bodyClassName="px-6 py-5"
+    >
+      <div className="flex flex-wrap gap-2">
+        <Pill tone={employmentStatusTone[employee.status]}>
+          {employee.status}
+        </Pill>
+        <Pill tone={employmentCategoryTone[employee.category]}>
+          {employee.category}
+        </Pill>
+        {employee.onboardingStatus &&
+        employee.onboardingStatus !== "completed" ? (
+          <span className="inline-flex whitespace-nowrap rounded-full bg-[#e8f1ff] px-2.5 py-1 text-xs font-semibold text-[#2f6fed]">
+            {employee.onboardingStatus.replaceAll("_", " ")}
+          </span>
+        ) : null}
+      </div>
+      <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+        <ProfileTile label="Email" value={employee.email} />
+        <ProfileTile label="Phone" value={employee.phone} />
+        <ProfileTile label="Department" value={employee.department} />
+        <ProfileTile label="Location" value={employee.workLocation} />
+        <ProfileTile
+          label="Client"
+          value={employee.clientCompany ?? "Internal"}
+        />
+        <ProfileTile label="Deployment" value={employee.deploymentState} />
+        <ProfileTile label="Start date" value={employee.startDate} />
+        <ProfileTile label="Date added" value={employee.dateAdded} />
+        <ProfileTile
+          label="Onboarding"
+          value={employee.onboardingStatus?.replaceAll("_", " ") ?? "completed"}
+        />
+      </dl>
       <button
         type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-primary uppercase">
-              {employee.employeeId}
-            </p>
-            <h3 className="mt-1 text-lg font-semibold text-navy">
-              {fullName(employee)}
-            </h3>
-            <p className="mt-1 text-sm text-muted">{employee.jobTitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto px-6 py-5">
-          <div className="flex flex-wrap gap-2">
-            <StatusPill status={employee.status} />
-            <CategoryPill category={employee.category} />
-            {employee.onboardingStatus &&
-            employee.onboardingStatus !== "completed" ? (
-              <span className="inline-flex whitespace-nowrap rounded-full bg-[#e8f1ff] px-2.5 py-1 text-xs font-semibold text-[#2f6fed]">
-                {employee.onboardingStatus.replaceAll("_", " ")}
-              </span>
-            ) : null}
-          </div>
-          <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            <ProfileTile label="Email" value={employee.email} />
-            <ProfileTile label="Phone" value={employee.phone} />
-            <ProfileTile label="Department" value={employee.department} />
-            <ProfileTile label="Location" value={employee.workLocation} />
-            <ProfileTile
-              label="Client"
-              value={employee.clientCompany ?? "Internal"}
-            />
-            <ProfileTile label="Deployment" value={employee.deploymentState} />
-            <ProfileTile label="Start date" value={employee.startDate} />
-            <ProfileTile label="Date added" value={employee.dateAdded} />
-            <ProfileTile
-              label="Onboarding"
-              value={employee.onboardingStatus?.replaceAll("_", " ") ?? "completed"}
-            />
-          </dl>
-          <button
-            type="button"
-            onClick={onViewDeployment}
-            className="mt-6 w-full rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-          >
-            View deployments
-          </button>
-        </div>
-      </div>
-    </div>
+        onClick={onViewDeployment}
+        className="mt-6 w-full rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+      >
+        View deployments
+      </button>
+    </Modal>
   );
 }
 
@@ -883,33 +878,3 @@ function ProfileTile({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-

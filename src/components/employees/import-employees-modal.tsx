@@ -9,6 +9,7 @@ import {
   type DragEvent,
 } from "react";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
 import { createEmployee } from "@/lib/api";
 import { parseEmployeeImportFile } from "@/lib/employee-import";
 import { toast } from "@/lib/toast";
@@ -248,15 +249,6 @@ export function ImportEmployeesModal({
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !submitting) onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose, submitting]);
-
   if (!open) return null;
 
   const selectedCopy = category ? CATEGORY_COPY[category] : null;
@@ -398,188 +390,13 @@ export function ImportEmployeesModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close import modal"
-        onClick={() => {
-          if (!submitting) onClose();
-        }}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="import-employees-title"
-        className="relative w-full max-w-lg rounded-2xl border border-border bg-white p-6 shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale sm:p-7"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3
-              id="import-employees-title"
-              className="text-lg font-semibold text-navy"
-            >
-              Import employees
-            </h3>
-            <p className="mt-1.5 text-sm text-muted">
-              Choose the employment category first, then upload a matching
-              spreadsheet.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (!submitting) onClose();
-            }}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden>
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div className="mt-5">
-          <CustomSelect
-            label="Employment category"
-            value={category}
-            onChange={onCategoryChange}
-            placeholder="Select category"
-            options={CATEGORY_OPTIONS}
-            placement="bottom"
-          />
-          {selectedCopy ? (
-            <p className="mt-2 text-xs text-muted">{selectedCopy.description}</p>
-          ) : (
-            <p className="mt-2 text-xs text-muted">
-              Import one category at a time so each sheet only asks for the
-              fields that apply.
-            </p>
-          )}
-        </div>
-
-        <div className="mt-5 rounded-xl border border-border bg-surface/70 px-4 py-3">
-          <p className="text-sm text-navy">
-            Need the correct columns?{" "}
-            <button
-              type="button"
-              onClick={onDownloadSample}
-              className="font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!category}
-            >
-              Download sample data
-            </button>
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            {selectedCopy
-              ? selectedCopy.fieldsHint
-              : "Select a category to unlock the matching sample template."}
-          </p>
-        </div>
-
-        <input
-          ref={inputRef}
-          id={inputId}
-          type="file"
-          accept=".csv,text/csv"
-          className="sr-only"
-          disabled={!category || submitting}
-          onChange={onPickChange}
-        />
-
-        <label
-          htmlFor={category ? inputId : undefined}
-          onDragEnter={(event) => {
-            if (!category) return;
-            event.preventDefault();
-            setDragOver(true);
-          }}
-          onDragOver={(event) => {
-            if (!category) return;
-            event.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={(event) => {
-            event.preventDefault();
-            setDragOver(false);
-          }}
-          onDrop={(event) => {
-            if (!category) {
-              event.preventDefault();
-              setError("Select an employment category before uploading a file.");
-              return;
-            }
-            handleFileDrop(event);
-          }}
-          className={`mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-8 text-center transition ${
-            !category
-              ? "cursor-not-allowed border-border bg-surface/40 opacity-70"
-              : dragOver
-                ? "cursor-pointer border-primary bg-primary-soft"
-                : "cursor-pointer border-border bg-white hover:border-primary/50 hover:bg-surface/50"
-          }`}
-        >
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface text-navy">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden>
-              <path
-                d="M12 16V4m0 0 4 4m-4-4-4 4M4 16.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <span className="mt-3 text-sm font-semibold text-navy">
-            {!category
-              ? "Select a category first"
-              : file
-                ? "Replace file"
-                : "Select Excel file"}
-          </span>
-          <span className="mt-1 text-xs text-muted">
-            Drag and drop, or click to browse · CSV preferred · max 5 MB
-          </span>
-        </label>
-
-        {file ? (
-          <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-navy">
-                {file.name}
-              </p>
-              <p className="text-xs text-muted">
-                {formatFileSize(file.size)}
-                {category ? ` · ${CATEGORY_COPY[category].title}` : ""}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => {
-                clearSelectedFile();
-                setError(null);
-              }}
-              className="shrink-0 text-sm font-semibold text-muted hover:text-navy disabled:opacity-60"
-            >
-              Remove
-            </button>
-          </div>
-        ) : null}
-
-        {error ? (
-          <p className="mt-3 text-sm font-medium text-danger" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    <Modal
+      title="Import employees"
+      description="Choose the employment category first, then upload a matching spreadsheet."
+      onClose={onClose}
+      dismissible={!submitting}
+      footer={
+        <>
           <button
             type="button"
             disabled={submitting}
@@ -596,8 +413,142 @@ export function ImportEmployeesModal({
           >
             {submitting ? "Importing…" : "Import employees"}
           </button>
-        </div>
-      </div>
+        </>
+      }
+    >
+    <div>
+      <CustomSelect
+        label="Employment category"
+        value={category}
+        onChange={onCategoryChange}
+        placeholder="Select category"
+        options={CATEGORY_OPTIONS}
+        placement="bottom"
+      />
+      {selectedCopy ? (
+        <p className="mt-2 text-xs text-muted">{selectedCopy.description}</p>
+      ) : (
+        <p className="mt-2 text-xs text-muted">
+          Import one category at a time so each sheet only asks for the
+          fields that apply.
+        </p>
+      )}
     </div>
+
+    <div className="mt-5 rounded-xl border border-border bg-surface/70 px-4 py-3">
+      <p className="text-sm text-navy">
+        Need the correct columns?{" "}
+        <button
+          type="button"
+          onClick={onDownloadSample}
+          className="font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!category}
+        >
+          Download sample data
+        </button>
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        {selectedCopy
+          ? selectedCopy.fieldsHint
+          : "Select a category to unlock the matching sample template."}
+      </p>
+    </div>
+
+    <input
+      ref={inputRef}
+      id={inputId}
+      type="file"
+      accept=".csv,text/csv"
+      className="sr-only"
+      disabled={!category || submitting}
+      onChange={onPickChange}
+    />
+
+    <label
+      htmlFor={category ? inputId : undefined}
+      onDragEnter={(event) => {
+        if (!category) return;
+        event.preventDefault();
+        setDragOver(true);
+      }}
+      onDragOver={(event) => {
+        if (!category) return;
+        event.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={(event) => {
+        event.preventDefault();
+        setDragOver(false);
+      }}
+      onDrop={(event) => {
+        if (!category) {
+          event.preventDefault();
+          setError("Select an employment category before uploading a file.");
+          return;
+        }
+        handleFileDrop(event);
+      }}
+      className={`mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-8 text-center transition ${
+        !category
+          ? "cursor-not-allowed border-border bg-surface/40 opacity-70"
+          : dragOver
+            ? "cursor-pointer border-primary bg-primary-soft"
+            : "cursor-pointer border-border bg-white hover:border-primary/50 hover:bg-surface/50"
+      }`}
+    >
+      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface text-navy">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden>
+          <path
+            d="M12 16V4m0 0 4 4m-4-4-4 4M4 16.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      <span className="mt-3 text-sm font-semibold text-navy">
+        {!category
+          ? "Select a category first"
+          : file
+            ? "Replace file"
+            : "Select Excel file"}
+      </span>
+      <span className="mt-1 text-xs text-muted">
+        Drag and drop, or click to browse · CSV preferred · max 5 MB
+      </span>
+    </label>
+
+    {file ? (
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-navy">
+            {file.name}
+          </p>
+          <p className="text-xs text-muted">
+            {formatFileSize(file.size)}
+            {category ? ` · ${CATEGORY_COPY[category].title}` : ""}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => {
+            clearSelectedFile();
+            setError(null);
+          }}
+          className="shrink-0 text-sm font-semibold text-muted hover:text-navy disabled:opacity-60"
+        >
+          Remove
+        </button>
+      </div>
+    ) : null}
+
+    {error ? (
+      <p className="mt-3 text-sm font-medium text-danger" role="alert">
+        {error}
+      </p>
+    ) : null}
+    </Modal>
   );
 }

@@ -14,7 +14,10 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createDeployment,
@@ -51,36 +54,18 @@ import { toast } from "@/lib/toast";
 
 type StructureOption = { id: string; name: string };
 
-function ContractStatusPill({ status }: { status: ContractUiStatus }) {
-  const styles: Record<ContractUiStatus, string> = {
-    Draft: "bg-surface text-muted",
-    Active: "bg-primary-soft text-primary",
-    "Expiring soon": "bg-[#fff4e5] text-warning",
-    Expired: "bg-surface text-muted",
-    Terminated: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const contractStatusTone: Record<ContractUiStatus, PillTone> = {
+  Draft: "muted",
+  Active: "success",
+  "Expiring soon": "warning",
+  Expired: "muted",
+  Terminated: "danger",
+};
 
-function DeploymentStatusPill({ status }: { status: DeploymentUiStatus }) {
-  const styles: Record<DeploymentUiStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    Ended: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const deploymentStatusTone: Record<DeploymentUiStatus, PillTone> = {
+  Active: "success",
+  Ended: "muted",
+};
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -313,7 +298,7 @@ export function ContractsDeploymentsPage() {
                 ? "Loading…"
                 : `${contractStats.expiringSoon} expiring soon`
             }
-            hintTone={contractStats.expiringSoon > 0 ? "warning" : "success"}
+            tone={contractStats.expiringSoon > 0 ? "warning" : "success"}
           />
           <StatCard
             label="Contracted Headcount"
@@ -324,7 +309,7 @@ export function ContractsDeploymentsPage() {
             label="Active Deployments"
             value={deploymentStats.active}
             hint="Employees currently placed"
-            hintTone="success"
+            tone="success"
           />
           <StatCard
             label="Ended Deployments"
@@ -540,7 +525,7 @@ export function ContractsDeploymentsPage() {
                           {row.serviceFee}
                         </td>
                         <td className="px-5 py-4">
-                          <ContractStatusPill status={row.status} />
+                          <Pill tone={contractStatusTone[row.status]}>{row.status}</Pill>
                         </td>
                         <td className="px-5 py-4">
                           <RowActionsMenu
@@ -644,7 +629,7 @@ export function ContractsDeploymentsPage() {
                           </span>
                         </td>
                         <td className="px-5 py-4">
-                          <DeploymentStatusPill status={row.status} />
+                          <Pill tone={deploymentStatusTone[row.status]}>{row.status}</Pill>
                         </td>
                         <td className="px-5 py-4">
                           <RowActionsMenu
@@ -1293,37 +1278,14 @@ function ModalShell({
   wide?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div
-        className={`max-h-[90vh] w-full overflow-y-auto rounded-2xl bg-white shadow-xl ${
-          wide ? "max-w-3xl" : "max-w-lg"
-        }`}
-      >
-        <div className="border-b border-border px-5 py-4 sm:px-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-navy">{title}</h2>
-              <p className="mt-1 text-sm text-muted">{description}</p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-muted transition hover:bg-surface hover:text-navy"
-            >
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden>
-                <path
-                  d="M5 5l10 10M15 5 5 15"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-        <div className="space-y-4 px-5 py-5 sm:px-6">{children}</div>
-        <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4 sm:px-6">
+    <Modal
+      title={title}
+      description={description}
+      onClose={onClose}
+      size={wide ? "xl" : "md"}
+      bodyClassName="space-y-4 p-6"
+      footer={
+        <>
           <button
             type="button"
             disabled={primaryDisabled}
@@ -1339,38 +1301,11 @@ function ModalShell({
           >
             Cancel
           </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
+        </>
+      }
+    >
+      {children}
+    </Modal>
   );
 }
 

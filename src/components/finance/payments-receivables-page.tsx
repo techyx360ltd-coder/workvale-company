@@ -8,6 +8,8 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   bulkUpdatePayrollPayments,
   getPayablesOverview,
@@ -552,35 +554,6 @@ export function PaymentsReceivablesPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "success" | "warning" | "muted";
-}) {
-  const hintClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy sm:text-3xl">
-        {value}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function AgingTable({
   rows,
   currency,
@@ -707,7 +680,9 @@ function OpenInvoicesTable({
                 {formatDateLabel(row.dueDate)}
               </td>
               <td className="px-5 py-3.5">
-                <StatusPill status={row.status} />
+                <Pill tone={invoiceStatusTone(row.status)} className="capitalize">
+                  {statusLabel(row.status)}
+                </Pill>
               </td>
               <td className="px-5 py-3.5 text-navy">
                 {formatMoney(row.totalAmount, row.currency)}
@@ -1025,20 +1000,17 @@ function PayrollPayoutsList({
   );
 }
 
-function StatusPill({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    issued: "bg-[#e8eef8] text-navy",
-    partially_paid: "bg-[#fff4e5] text-warning",
-    overdue: "bg-[#fdecee] text-danger",
-    paid: "bg-primary-soft text-primary",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${
-        styles[status] ?? "bg-surface text-muted"
-      }`}
-    >
-      {statusLabel(status)}
-    </span>
-  );
+function invoiceStatusTone(status: string): PillTone {
+  switch (status) {
+    case "issued":
+      return "navy";
+    case "partially_paid":
+      return "warning";
+    case "overdue":
+      return "danger";
+    case "paid":
+      return "success";
+    default:
+      return "muted";
+  }
 }

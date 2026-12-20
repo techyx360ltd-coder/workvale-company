@@ -463,11 +463,13 @@ export async function listClients(status?: ApiClientStatus) {
 
 export async function listClientsPage(params: {
   status?: ApiClientStatus;
+  search?: string;
   page: number;
   limit: number;
 }) {
   const query = new URLSearchParams();
   if (params.status) query.set("status", params.status);
+  if (params.search?.trim()) query.set("search", params.search.trim());
   query.set("page", String(params.page));
   query.set("limit", String(params.limit));
   return apiFetch<{ items: ApiClient[]; meta: ApiPaginationMeta }>(
@@ -4938,6 +4940,151 @@ export async function downloadPayrollPayslipPdf(
   URL.revokeObjectURL(url);
 }
 
+export type ApiVerificationStatus =
+  | "unverified"
+  | "pending"
+  | "verified"
+  | "rejected"
+  | "additional_info_required";
+
+export type ApiVerificationDocumentType =
+  | "certificate_of_incorporation"
+  | "proof_of_address"
+  | "tax_identification"
+  | "director_id"
+  | "other";
+
+export type ApiVerificationDocument = {
+  id: string;
+  documentType: ApiVerificationDocumentType;
+  documentLabel: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  status: "pending" | "accepted" | "rejected";
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+};
+
+export type ApiCompanyVerification = {
+  status: ApiVerificationStatus;
+  notes: string | null;
+  editable: boolean;
+  requiredTypes: ApiVerificationDocumentType[];
+  documentTypes: { value: ApiVerificationDocumentType; label: string }[];
+  documents: ApiVerificationDocument[];
+};
+
+export async function getCompanyVerification() {
+  return apiFetch<ApiCompanyVerification>(
+    "/company-verification",
+    { method: "GET" },
+    "Unable to load verification details.",
+  );
+}
+
+export async function uploadVerificationDocument(
+  documentType: ApiVerificationDocumentType,
+  file: File,
+) {
+  const form = new FormData();
+  form.append("documentType", documentType);
+  form.append("file", file);
+  return apiFetch<ApiVerificationDocument>(
+    "/company-verification/documents",
+    { method: "POST", body: form },
+    "Unable to upload document.",
+  );
+}
+
+export async function deleteVerificationDocument(documentId: string) {
+  return apiFetch<{ deleted: boolean }>(
+    `/company-verification/documents/${documentId}`,
+    { method: "DELETE" },
+    "Unable to remove document.",
+  );
+}
+
+export async function submitCompanyVerification() {
+  return apiFetch<ApiCompanyVerification>(
+    "/company-verification/submit",
+    { method: "POST" },
+    "Unable to submit for verification.",
+  );
+}
+
+export async function openVerificationDocument(documentId: string) {
+  const response = await sessionFetch(
+    `/company-verification/documents/${documentId}/file`,
+    { method: "GET" },
+  );
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(readErrorMessage(data, "Unable to open document."));
+  }
+  const url = URL.createObjectURL(await response.blob());
+  window.open(url, "_blank", "noopener");
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export type ApiCompanyPlatformInvoice = {
+  id: string;
+  invoiceNumber: string;
+  status: "open" | "overdue" | "paid" | "void";
+  amount: number;
+  currency: string;
+  issuedAt: string;
+  dueAt: string;
+  paidAt: string | null;
+  periodLabel: string | null;
+  subscriptionPlan: string | null;
+  billingCycle: string | null;
+  payable: boolean;
+};
+
+export async function listCompanyPlatformInvoices() {
+  return apiFetch<{
+    items: ApiCompanyPlatformInvoice[];
+    onlinePaymentEnabled: boolean;
+  }>(
+    "/billing/platform-invoices",
+    { method: "GET" },
+    "Unable to load your WorkVale invoices.",
+  );
+}
+
+export async function startPlatformInvoiceCheckout(invoiceId: string) {
+  return apiFetch<{ checkoutUrl: string; expiresAt: string | null; reference: string }>(
+    `/billing/platform-invoices/${invoiceId}/checkout`,
+    { method: "POST" },
+    "Unable to start payment.",
+  );
+}
+
+export async function downloadCompanyPlatformInvoicePdf(
+  invoiceId: string,
+  invoiceNumber: string,
+) {
+  const response = await sessionFetch(
+    `/billing/platform-invoices/${invoiceId}/pdf`,
+    { method: "GET" },
+  );
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(readErrorMessage(data, "Unable to download invoice PDF."));
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${invoiceNumber}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export async function listMyPayslips() {
   return apiFetch<{ items: ApiPayrollPayslip[] }>(
     "/payroll/me/payslips",
@@ -5638,4 +5785,123 @@ export async function retryWebhookDelivery(id: string) {
     { method: "POST", body: JSON.stringify({}) },
     "Unable to retry delivery.",
   );
+}
+
+export type ApiAuditLogItem = {
+  id: string;
+  action: string;
+  title: string;
+  detail: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  organisationId: string | null;
+  organisationName: string | null;
+  actorUserId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+};
+
+export async function listTenantAuditLogs(params?: {
+  search?: string;
+  action?: string;
+  entityType?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.action?.trim()) query.set("action", params.action.trim());
+  if (params?.entityType?.trim()) query.set("entityType", params.entityType.trim());
+  if (params?.from) query.set("from", params.from);
+  if (params?.to) query.set("to", params.to);
+  if (params?.page) query.set("page", String(params.page));
+  if (params?.limit) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+
+  return apiFetch<{ items: ApiAuditLogItem[]; meta: ApiPaginationMeta }>(
+    `/audit-logs${suffix}`,
+    { method: "GET" },
+    "Unable to load audit logs.",
+  );
+}
+
+export async function downloadTenantAuditLogsCsv(params?: {
+  search?: string;
+  action?: string;
+  entityType?: string;
+  from?: string;
+  to?: string;
+}) {
+  const query = new URLSearchParams();
+  if (params?.search?.trim()) query.set("search", params.search.trim());
+  if (params?.action?.trim()) query.set("action", params.action.trim());
+  if (params?.entityType?.trim()) query.set("entityType", params.entityType.trim());
+  if (params?.from) query.set("from", params.from);
+  if (params?.to) query.set("to", params.to);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+
+  const response = await sessionFetch(`/audit-logs/export${suffix}`, {
+    method: "GET",
+  });
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(readErrorMessage(data, "Unable to export audit logs."));
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `workvale-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export type ApiCompanyReportType = "employees" | "clients" | "billing" | "payroll";
+
+/** `null` means the viewer lacks the read permission for that area. */
+export type ApiCompanyReportsSummary = {
+  employees: number | null;
+  clients: number | null;
+  invoicesCount: number | null;
+  billedTotal: number | null;
+  collectedTotal: number | null;
+  payrollPeriods: number | null;
+  generatedAt: string;
+};
+
+export async function getCompanyReportsSummary() {
+  return apiFetch<ApiCompanyReportsSummary>(
+    "/reports/summary",
+    { method: "GET" },
+    "Unable to load company reports summary.",
+  );
+}
+
+export async function downloadCompanyReport(
+  report: ApiCompanyReportType,
+  format: "csv" | "pdf",
+) {
+  const response = await sessionFetch(
+    `/reports/export?report=${encodeURIComponent(report)}&format=${encodeURIComponent(format)}`,
+    { method: "GET" },
+  );
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(readErrorMessage(data, "Unable to export report."));
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `workvale-${report}-${new Date().toISOString().slice(0, 10)}.${format}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import {
@@ -10,6 +10,9 @@ import {
 } from "@/components/ui/row-actions-menu";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
+import { Pill } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { PayrollPeriodsPanel } from "@/components/payroll/payroll-periods-panel";
 import { SalaryStructuresPanel } from "@/components/payroll/salary-structures-panel";
 import {
@@ -228,23 +231,23 @@ export function PayrollPage() {
         {tab === "overview" ? (
           <>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <Stat
+              <StatCard
                 label="Periods"
                 value={periodStats.total}
                 hint={`${periodStats.review} in review`}
               />
-              <Stat
+              <StatCard
                 label="Payroll ready"
                 value={structureStats.ready}
                 hint={`${structureStats.missing} still missing`}
                 tone="success"
               />
-              <Stat
+              <StatCard
                 label="Components"
                 value={stats.active}
                 hint={`${stats.total} in catalog`}
               />
-              <Stat
+              <StatCard
                 label="Deductions"
                 value={stats.deductions}
                 hint="Active deductions"
@@ -339,15 +342,9 @@ export function PayrollPage() {
                               : "On employee"}
                         </td>
                         <td className="px-5 py-3.5">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                              row.isActive
-                                ? "bg-primary-soft text-primary"
-                                : "bg-surface text-muted"
-                            }`}
-                          >
+                          <Pill tone={row.isActive ? "success" : "muted"}>
                             {row.isActive ? "Active" : "Inactive"}
-                          </span>
+                          </Pill>
                         </td>
                         <td className="px-5 py-3.5">
                           <RowActionsMenu
@@ -407,81 +404,6 @@ function calculationLabel(value: ApiPayComponentCalculation) {
   if (value === "fixed") return "Fixed default";
   if (value === "percentage_of_basic") return "% of basic";
   return "Set on employee";
-}
-
-function Stat({
-  label,
-  value,
-  hint,
-  tone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  tone?: "muted" | "success";
-}) {
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p
-        className={`mt-2 text-xs font-medium ${
-          tone === "success" ? "text-primary" : "text-muted"
-        }`}
-      >
-        {hint}
-      </p>
-    </article>
-  );
-}
-
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{title}</h3>
-            <p className="mt-1 text-sm text-muted">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6">{children}</div>
-      </div>
-    </div>
-  );
 }
 
 function fieldClass() {
@@ -568,9 +490,9 @@ function ComponentModal({
   }
 
   return (
-    <ModalShell
+    <Modal
       title={title}
-      subtitle="These components become available on employee salary structures."
+      description="These components become available on employee salary structures."
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -674,6 +596,6 @@ function ComponentModal({
           {saving ? "Saving…" : "Save component"}
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }

@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   RowActionsMenu,
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createAppraisal,
@@ -60,55 +63,28 @@ import {
 } from "@/lib/performance-map";
 import { toast } from "@/lib/toast";
 
-function AppraisalStatusPill({ status }: { status: AppraisalStatus }) {
-  const styles: Record<AppraisalStatus, string> = {
-    "Not started": "bg-surface text-muted",
-    "Self-review": "bg-[#eef2ff] text-[#2857FF]",
-    "Supervisor review": "bg-[#fff4e5] text-warning",
-    "HR calibration": "bg-[#e8eef8] text-navy",
-    Completed: "bg-primary-soft text-primary",
-    Overdue: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const appraisalStatusTone: Record<AppraisalStatus, PillTone> = {
+  "Not started": "muted",
+  "Self-review": "accent",
+  "Supervisor review": "warning",
+  "HR calibration": "navy",
+  Completed: "success",
+  Overdue: "danger",
+};
 
-function GoalStatusPill({ status }: { status: GoalStatus }) {
-  const styles: Record<GoalStatus, string> = {
-    "On track": "bg-primary-soft text-primary",
-    "At risk": "bg-[#fff4e5] text-warning",
-    Behind: "bg-[#fdecee] text-danger",
-    Completed: "bg-[#e8eef8] text-navy",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const goalStatusTone: Record<GoalStatus, PillTone> = {
+  "On track": "success",
+  "At risk": "warning",
+  Behind: "danger",
+  Completed: "navy",
+};
 
-function CycleStatusPill({ status }: { status: ReviewCycleStatus }) {
-  const styles: Record<ReviewCycleStatus, string> = {
-    Draft: "bg-surface text-muted",
-    Active: "bg-primary-soft text-primary",
-    Closing: "bg-[#fff4e5] text-warning",
-    Closed: "bg-[#e8eef8] text-navy",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const cycleStatusTone: Record<ReviewCycleStatus, PillTone> = {
+  Draft: "muted",
+  Active: "success",
+  Closing: "warning",
+  Closed: "navy",
+};
 
 function Avatar({
   initials,
@@ -825,37 +801,6 @@ export function PerformanceAppraisalsPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "success" | "warning" | "danger" | "muted";
-}) {
-  const hintClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : tone === "danger"
-          ? "text-danger"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy sm:text-3xl">
-        {value}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function EmptyList({ message }: { message: string }) {
   return (
     <div className="px-5 py-12 text-center">
@@ -924,7 +869,7 @@ function AppraisalTable({
               <td className="px-5 py-3.5 text-muted">{row.reviewer}</td>
               <td className="px-5 py-3.5 text-muted">{row.dueLabel}</td>
               <td className="px-5 py-3.5">
-                <AppraisalStatusPill status={row.status} />
+                <Pill tone={appraisalStatusTone[row.status]}>{row.status}</Pill>
               </td>
               <td
                 className="px-5 py-3.5 text-right"
@@ -1000,7 +945,7 @@ function GoalTable({
               <td className="px-5 py-3.5 text-muted">{row.owner}</td>
               <td className="px-5 py-3.5 text-muted">{row.dueLabel}</td>
               <td className="px-5 py-3.5">
-                <GoalStatusPill status={row.status} />
+                <Pill tone={goalStatusTone[row.status]}>{row.status}</Pill>
               </td>
               <td
                 className="px-5 py-3.5 text-right"
@@ -1074,7 +1019,7 @@ function CycleTable({
                 </td>
                 <td className="px-5 py-3.5 text-muted">{row.dueLabel}</td>
                 <td className="px-5 py-3.5">
-                  <CycleStatusPill status={row.status} />
+                  <Pill tone={cycleStatusTone[row.status]}>{row.status}</Pill>
                 </td>
                 <td
                   className="px-5 py-3.5 text-right"
@@ -1109,53 +1054,6 @@ function ProgressBar({ value }: { value: number }) {
   );
 }
 
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{title}</h3>
-            <p className="mt-1 text-sm text-muted">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function AppraisalDetailModal({
   record,
   onClose,
@@ -1166,9 +1064,10 @@ function AppraisalDetailModal({
   onCalibrate: () => void;
 }) {
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={record.reference}
-      subtitle={`${record.cycleName} · ${record.type}`}
+      description={`${record.cycleName} · ${record.type}`}
       onClose={onClose}
     >
       <div className="flex items-center gap-3">
@@ -1193,7 +1092,7 @@ function AppraisalDetailModal({
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <AppraisalStatusPill status={record.status} />
+        <Pill tone={appraisalStatusTone[record.status]}>{record.status}</Pill>
         <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy">
           {record.recommendation}
         </span>
@@ -1244,7 +1143,7 @@ function AppraisalDetailModal({
           </button>
         </div>
       ) : null}
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1258,9 +1157,10 @@ function GoalDetailModal({
   onUpdateProgress: () => void;
 }) {
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={record.title}
-      subtitle={`${record.employeeName} · ${record.jobTitle}`}
+      description={`${record.employeeName} · ${record.jobTitle}`}
       onClose={onClose}
     >
       <div className="flex items-center gap-3">
@@ -1282,7 +1182,7 @@ function GoalDetailModal({
       </div>
 
       <div className="mt-4">
-        <GoalStatusPill status={record.status} />
+        <Pill tone={goalStatusTone[record.status]}>{record.status}</Pill>
       </div>
 
       <div className="mt-5">
@@ -1304,7 +1204,7 @@ function GoalDetailModal({
           Update progress
         </button>
       ) : null}
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1323,12 +1223,13 @@ function CycleDetailModal({
       : 0;
 
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={record.name}
-      subtitle={`${record.type} · ${record.periodLabel}`}
+      description={`${record.type} · ${record.periodLabel}`}
       onClose={onClose}
     >
-      <CycleStatusPill status={record.status} />
+      <Pill tone={cycleStatusTone[record.status]}>{record.status}</Pill>
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
         <DetailTile label="Population" value={record.population} />
         <DetailTile label="Due" value={record.dueLabel} />
@@ -1357,7 +1258,7 @@ function CycleDetailModal({
           Filter appraisals
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1469,9 +1370,10 @@ function CreateAppraisalModal({
   }
 
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title="New appraisal"
-      subtitle="Create a review packet for an active employee in an open cycle."
+      description="Create a review packet for an active employee in an open cycle."
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1569,7 +1471,7 @@ function CreateAppraisalModal({
           Create appraisal
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1622,7 +1524,7 @@ function CreateGoalModal({
   }
 
   return (
-    <ModalShell title="New goal" subtitle="Assign a measurable goal to an active employee." onClose={onClose}>
+    <Modal size="lg" title="New goal" description="Assign a measurable goal to an active employee." onClose={onClose}>
       <div className="space-y-3">
         <label className="block text-sm font-medium text-navy">
           Employee
@@ -1690,7 +1592,7 @@ function CreateGoalModal({
           Create goal
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1752,7 +1654,7 @@ function CreateCycleModal({
   }
 
   return (
-    <ModalShell title="New review cycle" subtitle="Define the period and who is in scope." onClose={onClose}>
+    <Modal size="lg" title="New review cycle" description="Define the period and who is in scope." onClose={onClose}>
       <div className="space-y-3">
         <label className="block text-sm font-medium text-navy">
           Name
@@ -1803,7 +1705,7 @@ function CreateCycleModal({
           Create cycle
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1887,9 +1789,10 @@ function CalibrateAppraisalModal({
     record.allowedStatuses.length > 0 ? record.allowedStatuses : [record.stage];
 
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={`Review ${record.reference}`}
-      subtitle={record.employeeName}
+      description={record.employeeName}
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1989,7 +1892,7 @@ function CalibrateAppraisalModal({
           {completing ? "Save & complete" : "Save"}
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -2032,7 +1935,7 @@ function UpdateGoalProgressModal({
   }
 
   return (
-    <ModalShell title="Update progress" subtitle={record.title} onClose={onClose}>
+    <Modal size="lg" title="Update progress" description={record.title} onClose={onClose}>
       <div className="space-y-3">
         <label className="block text-sm font-medium text-navy">
           Progress (%)
@@ -2072,6 +1975,6 @@ function UpdateGoalProgressModal({
           Save progress
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }

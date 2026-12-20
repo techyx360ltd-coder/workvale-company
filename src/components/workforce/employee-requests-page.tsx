@@ -7,10 +7,13 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   RowActionsMenu,
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   getEmployeeRequestSummary,
   listEmployeeRequests,
@@ -36,37 +39,19 @@ import {
 } from "@/lib/leave-information";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: EmployeeRequestStatus }) {
-  const styles: Record<EmployeeRequestStatus, string> = {
-    Pending: "bg-[#fff4e5] text-warning",
-    "In progress": "bg-[#eef2ff] text-[#2857FF]",
-    Completed: "bg-primary-soft text-primary",
-    Rejected: "bg-[#fdecee] text-danger",
-    Cancelled: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const requestStatusTone: Record<EmployeeRequestStatus, PillTone> = {
+  Pending: "warning",
+  "In progress": "accent",
+  Completed: "success",
+  Rejected: "danger",
+  Cancelled: "muted",
+};
 
-function PriorityPill({ priority }: { priority: EmployeeRequestPriority }) {
-  const styles: Record<EmployeeRequestPriority, string> = {
-    Low: "bg-surface text-muted",
-    Normal: "bg-[#e8eef8] text-navy",
-    High: "bg-[#fff4e5] text-warning",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[priority]}`}
-    >
-      {priority}
-    </span>
-  );
-}
+const requestPriorityTone: Record<EmployeeRequestPriority, PillTone> = {
+  Low: "muted",
+  Normal: "navy",
+  High: "warning",
+};
 
 function Avatar({
   initials,
@@ -467,10 +452,14 @@ export function EmployeeRequestsPage() {
                         {row.submittedLabel}
                       </td>
                       <td className="px-5 py-3.5">
-                        <PriorityPill priority={row.priority} />
+                        <Pill tone={requestPriorityTone[row.priority]}>
+                          {row.priority}
+                        </Pill>
                       </td>
                       <td className="px-5 py-3.5">
-                        <StatusPill status={row.status} />
+                        <Pill tone={requestStatusTone[row.status]}>
+                          {row.status}
+                        </Pill>
                       </td>
                       <td
                         className="px-5 py-3.5 text-right"
@@ -504,37 +493,6 @@ export function EmployeeRequestsPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "success" | "warning" | "danger" | "muted";
-}) {
-  const hintClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : tone === "danger"
-          ? "text-danger"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy sm:text-3xl">
-        {value}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function RequestDetailModal({
   record,
   onClose,
@@ -552,123 +510,96 @@ function RequestDetailModal({
   const canAct = steps.some((step) => step.status === "current");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{record.reference}</h3>
-            <p className="mt-1 text-sm text-muted">
-              {record.employeeName} · {record.type}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div className="overflow-y-auto p-6">
-          <div className="flex items-center gap-3">
-            <Avatar initials={record.initials} accent={record.accent} />
-            <div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <p className="font-semibold text-navy">{record.employeeName}</p>
-                <Link
-                  href={`/employees?employee=${encodeURIComponent(record.employeeNumber)}`}
-                  className="text-xs font-semibold text-primary hover:underline"
-                >
-                  View employee details
-                </Link>
-              </div>
-              <p className="text-xs text-muted">
-                {record.jobTitle} · {record.employeeNumber}
-              </p>
-              <p className="text-xs text-muted">
-                {record.clientCompany ?? "Internal"} · {record.workLocation}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <StatusPill status={record.status} />
-            <PriorityPill priority={record.priority} />
-          </div>
-
-          <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            <DetailTile label="Subject" value={record.subject} />
-            <DetailTile label="Submitted" value={record.submittedLabel} />
-            <DetailTile label="Needed by" value={record.neededByLabel ?? "—"} />
-            <DetailTile label="Assigned to" value={record.assignedTo ?? "Unassigned"} />
-            <DetailTile label="Details" value={record.details} multiline />
-            {record.notes ? (
-              <DetailTile label="Internal note" value={record.notes} multiline />
-            ) : null}
-            <DetailTile
-              label="Workflow"
-              value={record.workflowName ?? "Default employee request chain"}
-            />
-          </dl>
-
-          {steps.length > 0 ? (
-            <div className="mt-6 rounded-xl border border-border bg-surface/50 px-4 py-4">
-              <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-                Approval chain
-              </p>
-              <ol className="mt-3 space-y-3">
-                {steps.map((step) => (
-                  <ApprovalStepItem key={step.id} step={step} />
-                ))}
-              </ol>
-            </div>
-          ) : null}
-
-          <div className="mt-6 flex flex-col gap-2">
-            {canAct ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onApprove}
-                  className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-                >
-                  Approve current step
-                </button>
-                <button
-                  type="button"
-                  onClick={onReject}
-                  className="rounded-xl border border-danger/30 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-[#fdecee]"
-                >
-                  Reject
-                </button>
-              </>
-            ) : null}
-            <button
-              type="button"
-              onClick={onMessage}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+    <Modal
+      title={record.reference}
+      description={`${record.employeeName} · ${record.type}`}
+      onClose={onClose}
+      size="lg"
+    >
+      <div className="flex items-center gap-3">
+        <Avatar initials={record.initials} accent={record.accent} />
+        <div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="font-semibold text-navy">{record.employeeName}</p>
+            <Link
+              href={`/employees?employee=${encodeURIComponent(record.employeeNumber)}`}
+              className="text-xs font-semibold text-primary hover:underline"
             >
-              Message employee
-            </button>
+              View employee details
+            </Link>
           </div>
+          <p className="text-xs text-muted">
+            {record.jobTitle} · {record.employeeNumber}
+          </p>
+          <p className="text-xs text-muted">
+            {record.clientCompany ?? "Internal"} · {record.workLocation}
+          </p>
         </div>
       </div>
-    </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Pill tone={requestStatusTone[record.status]}>{record.status}</Pill>
+        <Pill tone={requestPriorityTone[record.priority]}>
+          {record.priority}
+        </Pill>
+      </div>
+
+      <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+        <DetailTile label="Subject" value={record.subject} />
+        <DetailTile label="Submitted" value={record.submittedLabel} />
+        <DetailTile label="Needed by" value={record.neededByLabel ?? "—"} />
+        <DetailTile label="Assigned to" value={record.assignedTo ?? "Unassigned"} />
+        <DetailTile label="Details" value={record.details} multiline />
+        {record.notes ? (
+          <DetailTile label="Internal note" value={record.notes} multiline />
+        ) : null}
+        <DetailTile
+          label="Workflow"
+          value={record.workflowName ?? "Default employee request chain"}
+        />
+      </dl>
+
+      {steps.length > 0 ? (
+        <div className="mt-6 rounded-xl border border-border bg-surface/50 px-4 py-4">
+          <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+            Approval chain
+          </p>
+          <ol className="mt-3 space-y-3">
+            {steps.map((step) => (
+              <ApprovalStepItem key={step.id} step={step} />
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      <div className="mt-6 flex flex-col gap-2">
+        {canAct ? (
+          <>
+            <button
+              type="button"
+              onClick={onApprove}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+            >
+              Approve current step
+            </button>
+            <button
+              type="button"
+              onClick={onReject}
+              className="rounded-xl border border-danger/30 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-[#fdecee]"
+            >
+              Reject
+            </button>
+          </>
+        ) : null}
+        <button
+          type="button"
+          onClick={onMessage}
+          className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+        >
+          Message employee
+        </button>
+      </div>
+    </Modal>
   );
 }
 

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   RowActionsMenu,
   type RowActionItem,
@@ -149,10 +151,15 @@ export function PayrollPeriodsPanel() {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MiniStat label="Periods" value={stats.total} />
-        <MiniStat label="Draft" value={stats.draft} />
-        <MiniStat label="In review" value={stats.review} tone="success" />
-        <MiniStat label="Locked" value={stats.locked} />
+        <StatCard label="Periods" value={stats.total} hint="Period run" />
+        <StatCard label="Draft" value={stats.draft} hint="Period run" />
+        <StatCard
+          label="In review"
+          value={stats.review}
+          hint="Period run"
+          tone="success"
+        />
+        <StatCard label="Locked" value={stats.locked} hint="Period run" />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -726,13 +733,32 @@ function PeriodDetail({
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MiniStat label="Included" value={stats.included} tone="success" />
-        <MiniStat label="Skipped" value={stats.skipped} tone="warning" />
-        <MiniStat label="Warnings" value={stats.withWarnings} tone="warning" />
-        <MiniStat
+        <StatCard
+          label="Included"
+          value={stats.included}
+          hint="Period run"
+          tone="success"
+        />
+        <StatCard
+          label="Skipped"
+          value={stats.skipped}
+          hint="Period run"
+          tone="warning"
+        />
+        <StatCard
+          label="Warnings"
+          value={stats.withWarnings}
+          hint="Period run"
+          tone="warning"
+        />
+        <StatCard
           label="Net total"
-          value={period?.totals.net ?? 0}
-          prefix={period?.currency}
+          value={
+            period?.currency
+              ? formatMoney(period.totals.net ?? 0, period.currency)
+              : (period?.totals.net ?? 0)
+          }
+          hint="Period run"
         />
       </div>
 
@@ -1026,6 +1052,7 @@ function CreatePeriodModal({
     year: "numeric",
   });
 
+  const formId = useId();
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState(defaultName);
   const [startDate, setStartDate] = useState(monthStart);
@@ -1066,80 +1093,12 @@ function CreatePeriodModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <form
-        onSubmit={(event) => void onSubmit(event)}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
-      >
-        <h3 className="text-lg font-bold text-navy">New payroll period</h3>
-        <p className="mt-1 text-sm text-muted">
-          Set the date range and who should be included when you generate.
-        </p>
-        <div className="mt-4 space-y-3">
-          <label className="block text-sm font-medium text-navy">
-            Name
-            <input
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={fieldClass()}
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm font-medium text-navy">
-              Start
-              <input
-                required
-                type="date"
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
-                className={fieldClass()}
-              />
-            </label>
-            <label className="block text-sm font-medium text-navy">
-              End
-              <input
-                required
-                type="date"
-                value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
-                className={fieldClass()}
-              />
-            </label>
-          </div>
-          <CustomSelect
-            label="Population"
-            value={population}
-            onChange={setPopulation}
-            options={[
-              { value: "all", label: "All employees" },
-              { value: "internal", label: "Internal only" },
-              { value: "outsourced", label: "Outsourced only" },
-            ]}
-          />
-          <CustomSelect
-            label="Client filter (optional)"
-            value={clientId}
-            onChange={setClientId}
-            options={[
-              { value: "all", label: "All clients" },
-              ...clients.map((client) => ({
-                value: client.id,
-                label: client.name,
-              })),
-            ]}
-          />
-          <label className="block text-sm font-medium text-navy">
-            Notes
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={3}
-              className="mt-1 w-full rounded-xl border border-border bg-white px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
+    <Modal
+      title="New payroll period"
+      description="Set the date range and who should be included when you generate."
+      onClose={onClose}
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
@@ -1149,14 +1108,84 @@ function CreatePeriodModal({
           </button>
           <button
             type="submit"
+            form={formId}
             disabled={saving}
             className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
           >
             {saving ? "Creating…" : "Create period"}
           </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(event) => void onSubmit(event)}
+        className="space-y-3"
+      >
+        <label className="block text-sm font-medium text-navy">
+          Name
+          <input
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className={fieldClass()}
+          />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-navy">
+            Start
+            <input
+              required
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              className={fieldClass()}
+            />
+          </label>
+          <label className="block text-sm font-medium text-navy">
+            End
+            <input
+              required
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              className={fieldClass()}
+            />
+          </label>
         </div>
+        <CustomSelect
+          label="Population"
+          value={population}
+          onChange={setPopulation}
+          options={[
+            { value: "all", label: "All employees" },
+            { value: "internal", label: "Internal only" },
+            { value: "outsourced", label: "Outsourced only" },
+          ]}
+        />
+        <CustomSelect
+          label="Client filter (optional)"
+          value={clientId}
+          onChange={setClientId}
+          options={[
+            { value: "all", label: "All clients" },
+            ...clients.map((client) => ({
+              value: client.id,
+              label: client.name,
+            })),
+          ]}
+        />
+        <label className="block text-sm font-medium text-navy">
+          Notes
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            rows={3}
+            className="mt-1 w-full rounded-xl border border-border bg-white px-3 py-2 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+          />
+        </label>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -1291,211 +1320,12 @@ function RecordDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-        <h3 className="text-lg font-bold text-navy">{record.employeeName}</h3>
-        <p className="mt-1 text-sm text-muted">
-          {record.employeeNumber} · {record.status} · Net{" "}
-          {formatMoney(record.netPay, record.currency)}
-        </p>
-        {record.adjustmentReason ? (
-          <p className="mt-2 text-xs text-muted">
-            Last change: {record.adjustmentReason}
-            {record.adjustedAt
-              ? ` · ${new Date(record.adjustedAt).toLocaleString()}`
-              : ""}
-          </p>
-        ) : null}
-        {record.warnings.length > 0 ? (
-          <ul className="mt-3 space-y-1 rounded-xl bg-[#fff4e5] px-3 py-2 text-sm text-warning">
-            {record.warnings.map((warning) => (
-              <li key={warning}>• {warning}</li>
-            ))}
-          </ul>
-        ) : null}
-        {record.attendanceSummary ? (
-          <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
-            <Meta
-              label="Present"
-              value={String(record.attendanceSummary.presentDays)}
-            />
-            <Meta
-              label="Absent"
-              value={String(record.attendanceSummary.absentDays)}
-            />
-            <Meta
-              label="Unpaid days"
-              value={String(record.attendanceSummary.unpaidDays)}
-            />
-            <Meta
-              label="OT hours"
-              value={String(record.attendanceSummary.overtimeHours)}
-            />
-          </div>
-        ) : null}
-        <div className="mt-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-              Lines
-            </p>
-            {editable && record.status !== "excluded" ? (
-              <button
-                type="button"
-                onClick={addAdjustmentLine}
-                className="text-xs font-semibold text-primary hover:underline"
-              >
-                + Adjustment
-              </button>
-            ) : null}
-          </div>
-          {lineDraft.map((line, index) => (
-            <div
-              key={`${line.code}-${index}`}
-              className="flex items-center justify-between gap-3 border-t border-border py-2 text-sm"
-            >
-              <div className="min-w-0 flex-1">
-                {editing ? (
-                  <div className="space-y-1">
-                    <input
-                      value={line.name}
-                      onChange={(event) =>
-                        setLineDraft((current) =>
-                          current.map((item, i) =>
-                            i === index
-                              ? { ...item, name: event.target.value }
-                              : item,
-                          ),
-                        )
-                      }
-                      className="h-9 w-full rounded-lg border border-border px-2 text-sm"
-                    />
-                    <select
-                      value={line.kind}
-                      onChange={(event) =>
-                        setLineDraft((current) =>
-                          current.map((item, i) =>
-                            i === index
-                              ? {
-                                  ...item,
-                                  kind: event.target.value as
-                                    | "earning"
-                                    | "deduction",
-                                }
-                              : item,
-                          ),
-                        )
-                      }
-                      className="h-9 rounded-lg border border-border px-2 text-xs"
-                    >
-                      <option value="earning">Earning</option>
-                      <option value="deduction">Deduction</option>
-                    </select>
-                  </div>
-                ) : (
-                  <>
-                    <p className="font-medium text-navy">{line.name}</p>
-                    <p className="text-xs capitalize text-muted">
-                      {line.kind} · {line.source}
-                    </p>
-                  </>
-                )}
-              </div>
-              {editing ? (
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={line.amountText}
-                  placeholder="0.00"
-                  onChange={(event) =>
-                    setLineDraft((current) =>
-                      current.map((item, i) =>
-                        i === index
-                          ? {
-                              ...item,
-                              amountText: formatAmountInput(event.target.value),
-                            }
-                          : item,
-                      ),
-                    )
-                  }
-                  onBlur={() => {
-                    const normalized = toApiAmountNumber(line.amountText);
-                    if (normalized == null) return;
-                    setLineDraft((current) =>
-                      current.map((item, i) =>
-                        i === index
-                          ? {
-                              ...item,
-                              amountText: formatAmountInput(
-                                normalized.toFixed(2),
-                              ),
-                            }
-                          : item,
-                      ),
-                    );
-                  }}
-                  className="h-9 w-32 rounded-lg border border-border px-2 text-right text-sm"
-                />
-              ) : (
-                <p className="font-semibold text-navy">
-                  {formatAmount(line.amount)}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {editing ? (
-          <label className="mt-4 block text-sm font-medium text-navy">
-            Reason for change
-            <textarea
-              required
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              rows={2}
-              className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-              placeholder="e.g. Corrected housing allowance after client confirmation"
-            />
-          </label>
-        ) : null}
-
-        {payable && record.status === "included" ? (
-          <div className="mt-4">
-            <CustomSelect
-              label="Payment status"
-              value={record.paymentStatus ?? "unpaid"}
-              onChange={(value) => {
-                void (async () => {
-                  setSaving(true);
-                  try {
-                    await updatePayrollRecordPayment(periodId, record.id, {
-                      paymentStatus: value as "unpaid" | "partial" | "paid",
-                    });
-                    toast.success(`Marked ${value}`);
-                    await onChanged();
-                  } catch (error) {
-                    toast.error(
-                      "Payment update failed",
-                      error instanceof Error
-                        ? error.message
-                        : "Please try again.",
-                    );
-                  } finally {
-                    setSaving(false);
-                  }
-                })();
-              }}
-              options={[
-                { value: "unpaid", label: "Unpaid" },
-                { value: "partial", label: "Partial" },
-                { value: "paid", label: "Paid" },
-              ]}
-            />
-          </div>
-        ) : null}
-
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
+    <Modal
+      title={record.employeeName}
+      description={`${record.employeeNumber} · ${record.status} · Net ${formatMoney(record.netPay, record.currency)}`}
+      onClose={onClose}
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
@@ -1543,37 +1373,206 @@ function RecordDetailModal({
               ) : null}
             </>
           ) : null}
+        </>
+      }
+    >
+      {record.adjustmentReason ? (
+        <p className="mt-2 text-xs text-muted">
+          Last change: {record.adjustmentReason}
+          {record.adjustedAt
+            ? ` · ${new Date(record.adjustedAt).toLocaleString()}`
+            : ""}
+        </p>
+      ) : null}
+      {record.warnings.length > 0 ? (
+        <ul className="mt-3 space-y-1 rounded-xl bg-[#fff4e5] px-3 py-2 text-sm text-warning">
+          {record.warnings.map((warning) => (
+            <li key={warning}>• {warning}</li>
+          ))}
+        </ul>
+      ) : null}
+      {record.attendanceSummary ? (
+        <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+          <Meta
+            label="Present"
+            value={String(record.attendanceSummary.presentDays)}
+          />
+          <Meta
+            label="Absent"
+            value={String(record.attendanceSummary.absentDays)}
+          />
+          <Meta
+            label="Unpaid days"
+            value={String(record.attendanceSummary.unpaidDays)}
+          />
+          <Meta
+            label="OT hours"
+            value={String(record.attendanceSummary.overtimeHours)}
+          />
         </div>
+      ) : null}
+      <div className="mt-4 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+            Lines
+          </p>
+          {editable && record.status !== "excluded" ? (
+            <button
+              type="button"
+              onClick={addAdjustmentLine}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              + Adjustment
+            </button>
+          ) : null}
+        </div>
+        {lineDraft.map((line, index) => (
+          <div
+            key={`${line.code}-${index}`}
+            className="flex items-center justify-between gap-3 border-t border-border py-2 text-sm"
+          >
+            <div className="min-w-0 flex-1">
+              {editing ? (
+                <div className="space-y-1">
+                  <input
+                    value={line.name}
+                    onChange={(event) =>
+                      setLineDraft((current) =>
+                        current.map((item, i) =>
+                          i === index
+                            ? { ...item, name: event.target.value }
+                            : item,
+                        ),
+                      )
+                    }
+                    className="h-9 w-full rounded-lg border border-border px-2 text-sm"
+                  />
+                  <select
+                    value={line.kind}
+                    onChange={(event) =>
+                      setLineDraft((current) =>
+                        current.map((item, i) =>
+                          i === index
+                            ? {
+                                ...item,
+                                kind: event.target.value as
+                                  | "earning"
+                                  | "deduction",
+                              }
+                            : item,
+                        ),
+                      )
+                    }
+                    className="h-9 rounded-lg border border-border px-2 text-xs"
+                  >
+                    <option value="earning">Earning</option>
+                    <option value="deduction">Deduction</option>
+                  </select>
+                </div>
+              ) : (
+                <>
+                  <p className="font-medium text-navy">{line.name}</p>
+                  <p className="text-xs capitalize text-muted">
+                    {line.kind} · {line.source}
+                  </p>
+                </>
+              )}
+            </div>
+            {editing ? (
+              <input
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={line.amountText}
+                placeholder="0.00"
+                onChange={(event) =>
+                  setLineDraft((current) =>
+                    current.map((item, i) =>
+                      i === index
+                        ? {
+                            ...item,
+                            amountText: formatAmountInput(event.target.value),
+                          }
+                        : item,
+                    ),
+                  )
+                }
+                onBlur={() => {
+                  const normalized = toApiAmountNumber(line.amountText);
+                  if (normalized == null) return;
+                  setLineDraft((current) =>
+                    current.map((item, i) =>
+                      i === index
+                        ? {
+                            ...item,
+                            amountText: formatAmountInput(
+                              normalized.toFixed(2),
+                            ),
+                          }
+                        : item,
+                    ),
+                  );
+                }}
+                className="h-9 w-32 rounded-lg border border-border px-2 text-right text-sm"
+              />
+            ) : (
+              <p className="font-semibold text-navy">
+                {formatAmount(line.amount)}
+              </p>
+            )}
+          </div>
+        ))}
       </div>
-    </div>
-  );
-}
 
-function MiniStat({
-  label,
-  value,
-  tone = "muted",
-  prefix,
-}: {
-  label: string;
-  value: number;
-  tone?: "muted" | "success" | "warning";
-  prefix?: string;
-}) {
-  const toneClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : "text-muted";
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy">
-        {prefix ? formatMoney(value, prefix) : value.toLocaleString()}
-      </p>
-      <p className={`mt-1 text-xs font-medium ${toneClass}`}>Period run</p>
-    </article>
+      {editing ? (
+        <label className="mt-4 block text-sm font-medium text-navy">
+          Reason for change
+          <textarea
+            required
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            rows={2}
+            className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+            placeholder="e.g. Corrected housing allowance after client confirmation"
+          />
+        </label>
+      ) : null}
+
+      {payable && record.status === "included" ? (
+        <div className="mt-4">
+          <CustomSelect
+            label="Payment status"
+            value={record.paymentStatus ?? "unpaid"}
+            onChange={(value) => {
+              void (async () => {
+                setSaving(true);
+                try {
+                  await updatePayrollRecordPayment(periodId, record.id, {
+                    paymentStatus: value as "unpaid" | "partial" | "paid",
+                  });
+                  toast.success(`Marked ${value}`);
+                  await onChanged();
+                } catch (error) {
+                  toast.error(
+                    "Payment update failed",
+                    error instanceof Error
+                      ? error.message
+                      : "Please try again.",
+                  );
+                } finally {
+                  setSaving(false);
+                }
+              })();
+            }}
+            options={[
+              { value: "unpaid", label: "Unpaid" },
+              { value: "partial", label: "Partial" },
+              { value: "paid", label: "Paid" },
+            ]}
+          />
+        </div>
+      ) : null}
+    </Modal>
   );
 }
 

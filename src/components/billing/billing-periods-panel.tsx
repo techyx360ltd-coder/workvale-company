@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
 import {
   RowActionsMenu,
   type RowActionItem,
@@ -441,6 +442,7 @@ function CreateBillingPeriodModal({
     year: "numeric",
   })} client billing`;
 
+  const formId = useId();
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState(defaultName);
   const [startDate, setStartDate] = useState(monthStart);
@@ -479,70 +481,12 @@ function CreateBillingPeriodModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <form
-        onSubmit={(event) => void onSubmit(event)}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
-      >
-        <h3 className="text-lg font-bold text-navy">New billing period</h3>
-        <p className="mt-1 text-sm text-muted">
-          Choose the date range to bill. Optionally limit to one client.
-        </p>
-        <div className="mt-4 space-y-3">
-          <label className="block text-sm font-medium text-navy">
-            Name
-            <input
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={fieldClass()}
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm font-medium text-navy">
-              Start
-              <input
-                required
-                type="date"
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
-                className={fieldClass()}
-              />
-            </label>
-            <label className="block text-sm font-medium text-navy">
-              End
-              <input
-                required
-                type="date"
-                value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
-                className={fieldClass()}
-              />
-            </label>
-          </div>
-          <CustomSelect
-            label="Client filter"
-            value={clientId}
-            onChange={setClientId}
-            options={[
-              { value: "all", label: "All eligible clients" },
-              ...clients.map((client) => ({
-                value: client.id,
-                label: client.name,
-              })),
-            ]}
-          />
-          <label className="block text-sm font-medium text-navy">
-            Notes
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={3}
-              className={fieldClass()}
-            />
-          </label>
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
+    <Modal
+      title="New billing period"
+      description="Choose the date range to bill. Optionally limit to one client."
+      onClose={onClose}
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
@@ -552,14 +496,74 @@ function CreateBillingPeriodModal({
           </button>
           <button
             type="submit"
+            form={formId}
             disabled={saving}
             className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
           >
             {saving ? "Creating…" : "Create period"}
           </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(event) => void onSubmit(event)}
+        className="space-y-3"
+      >
+        <label className="block text-sm font-medium text-navy">
+          Name
+          <input
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className={fieldClass()}
+          />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-navy">
+            Start
+            <input
+              required
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              className={fieldClass()}
+            />
+          </label>
+          <label className="block text-sm font-medium text-navy">
+            End
+            <input
+              required
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              className={fieldClass()}
+            />
+          </label>
         </div>
+        <CustomSelect
+          label="Client filter"
+          value={clientId}
+          onChange={setClientId}
+          options={[
+            { value: "all", label: "All eligible clients" },
+            ...clients.map((client) => ({
+              value: client.id,
+              label: client.name,
+            })),
+          ]}
+        />
+        <label className="block text-sm font-medium text-navy">
+          Notes
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            rows={3}
+            className={fieldClass()}
+          />
+        </label>
       </form>
-    </div>
+    </Modal>
   );
 }
 

@@ -4,10 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
+import { Pill } from "@/components/ui/pill";
 import {
   RowActionsMenu,
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   deleteDeploymentSalaryStructure,
   deleteEmployeeSalaryStructure,
@@ -87,10 +90,28 @@ export function SalaryStructuresPanel() {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MiniStat label="Active employees" value={stats.totalEmployees} />
-        <MiniStat label="Payroll ready" value={stats.ready} tone="success" />
-        <MiniStat label="Missing structure" value={stats.missing} tone="warning" />
-        <MiniStat label="Deployment overrides" value={stats.withOverrides} />
+        <StatCard
+          label="Active employees"
+          value={stats.totalEmployees}
+          hint="Active workforce"
+        />
+        <StatCard
+          label="Payroll ready"
+          value={stats.ready}
+          hint="Active workforce"
+          tone="success"
+        />
+        <StatCard
+          label="Missing structure"
+          value={stats.missing}
+          hint="Active workforce"
+          tone="warning"
+        />
+        <StatCard
+          label="Deployment overrides"
+          value={stats.withOverrides}
+          hint="Active workforce"
+        />
       </div>
 
       <div className="space-y-3 rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
@@ -172,15 +193,9 @@ export function SalaryStructuresPanel() {
                         : "—"}
                     </td>
                     <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          row.payrollReady
-                            ? "bg-primary-soft text-primary"
-                            : "bg-[#fff4e5] text-warning"
-                        }`}
-                      >
+                      <Pill tone={row.payrollReady ? "success" : "warning"}>
                         {row.readinessLabel}
-                      </span>
+                      </Pill>
                     </td>
                     <td className="px-5 py-3.5">
                       <RowActionsMenu
@@ -207,32 +222,6 @@ export function SalaryStructuresPanel() {
         />
       ) : null}
     </div>
-  );
-}
-
-function MiniStat({
-  label,
-  value,
-  tone = "muted",
-}: {
-  label: string;
-  value: number;
-  tone?: "muted" | "success" | "warning";
-}) {
-  const toneClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : "text-muted";
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className={`mt-1 text-2xl font-bold tracking-tight text-navy`}>
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-1 text-xs font-medium ${toneClass}`}>Active workforce</p>
-    </article>
   );
 }
 
@@ -422,175 +411,149 @@ function StructureEditorModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">Salary structure</h3>
-            <p className="mt-1 text-sm text-muted">{name || "Employee"}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
+    <Modal
+      title="Salary structure"
+      description={name || "Employee"}
+      onClose={onClose}
+      size="lg"
+    >
+      {loading ? (
+        <p className="text-sm text-muted">Loading…</p>
+      ) : (
+        <div className="space-y-4">
+          {deployments.length > 0 ? (
+            <CustomSelect
+              label="Apply to"
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: "employee", label: "Employee default" },
+                ...deployments.map((row) => ({
+                  value: row.id,
+                  label: `Deployment · ${row.clientName ?? "Client"}${
+                    row.override ? " (has override)" : ""
+                  }`,
+                })),
+              ]}
+            />
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <CustomSelect
+              label="Pay type"
+              value={payType}
+              onChange={(value) => setPayType(value as ApiSalaryPayType)}
+              options={[
+                { value: "monthly", label: "Monthly" },
+                { value: "daily", label: "Daily" },
+                { value: "hourly", label: "Hourly" },
+                { value: "contract", label: "Contract" },
+              ]}
+            />
+            <label className="block text-sm font-medium text-navy">
+              Currency
+              <input
+                className={fieldClass()}
+                value={currency}
+                onChange={(event) =>
+                  setCurrency(event.target.value.toUpperCase())
+                }
               />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6">
-          {loading ? (
-            <p className="text-sm text-muted">Loading…</p>
-          ) : (
-            <div className="space-y-4">
-              {deployments.length > 0 ? (
-                <CustomSelect
-                  label="Apply to"
-                  value={scope}
-                  onChange={setScope}
-                  options={[
-                    { value: "employee", label: "Employee default" },
-                    ...deployments.map((row) => ({
-                      value: row.id,
-                      label: `Deployment · ${row.clientName ?? "Client"}${
-                        row.override ? " (has override)" : ""
-                      }`,
-                    })),
-                  ]}
-                />
-              ) : null}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <CustomSelect
-                  label="Pay type"
-                  value={payType}
-                  onChange={(value) => setPayType(value as ApiSalaryPayType)}
-                  options={[
-                    { value: "monthly", label: "Monthly" },
-                    { value: "daily", label: "Daily" },
-                    { value: "hourly", label: "Hourly" },
-                    { value: "contract", label: "Contract" },
-                  ]}
-                />
-                <label className="block text-sm font-medium text-navy">
-                  Currency
-                  <input
-                    className={fieldClass()}
-                    value={currency}
-                    onChange={(event) =>
-                      setCurrency(event.target.value.toUpperCase())
-                    }
-                  />
-                </label>
-              </div>
-              <label className="block text-sm font-medium text-navy">
-                Basic amount
+            </label>
+          </div>
+          <label className="block text-sm font-medium text-navy">
+            Basic amount
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              className={fieldClass()}
+              value={basicAmount}
+              placeholder="0.00"
+              onChange={(event) =>
+                setBasicAmount(formatAmountInput(event.target.value))
+              }
+              onBlur={() => {
+                const normalized = toApiAmountNumber(basicAmount);
+                if (normalized == null) return;
+                setBasicAmount(formatAmountInput(normalized.toFixed(2)));
+              }}
+            />
+          </label>
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-navy">Components</p>
+            {components.map((component) => (
+              <label
+                key={component.id}
+                className="grid grid-cols-[1fr_140px] items-center gap-3 rounded-xl border border-border bg-surface/40 px-3 py-2"
+              >
+                <span className="text-sm text-navy">
+                  {component.name}
+                  <span className="ml-2 text-xs capitalize text-muted">
+                    {component.kind}
+                  </span>
+                </span>
                 <input
                   type="text"
                   inputMode="decimal"
                   autoComplete="off"
-                  className={fieldClass()}
-                  value={basicAmount}
+                  className="h-10 rounded-lg border border-border bg-white px-2 text-right text-sm text-navy outline-none focus:border-primary"
+                  value={lineAmounts[component.id] ?? "0"}
                   placeholder="0.00"
                   onChange={(event) =>
-                    setBasicAmount(formatAmountInput(event.target.value))
+                    setLineAmounts((prev) => ({
+                      ...prev,
+                      [component.id]: formatAmountInput(event.target.value),
+                    }))
                   }
                   onBlur={() => {
-                    const normalized = toApiAmountNumber(basicAmount);
+                    const raw = lineAmounts[component.id] ?? "0";
+                    const normalized = toApiAmountNumber(raw);
                     if (normalized == null) return;
-                    setBasicAmount(formatAmountInput(normalized.toFixed(2)));
+                    setLineAmounts((prev) => ({
+                      ...prev,
+                      [component.id]: formatAmountInput(
+                        normalized.toFixed(2),
+                      ),
+                    }));
                   }}
                 />
               </label>
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-navy">Components</p>
-                {components.map((component) => (
-                  <label
-                    key={component.id}
-                    className="grid grid-cols-[1fr_140px] items-center gap-3 rounded-xl border border-border bg-surface/40 px-3 py-2"
-                  >
-                    <span className="text-sm text-navy">
-                      {component.name}
-                      <span className="ml-2 text-xs capitalize text-muted">
-                        {component.kind}
-                      </span>
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      className="h-10 rounded-lg border border-border bg-white px-2 text-right text-sm text-navy outline-none focus:border-primary"
-                      value={lineAmounts[component.id] ?? "0"}
-                      placeholder="0.00"
-                      onChange={(event) =>
-                        setLineAmounts((prev) => ({
-                          ...prev,
-                          [component.id]: formatAmountInput(event.target.value),
-                        }))
-                      }
-                      onBlur={() => {
-                        const raw = lineAmounts[component.id] ?? "0";
-                        const normalized = toApiAmountNumber(raw);
-                        if (normalized == null) return;
-                        setLineAmounts((prev) => ({
-                          ...prev,
-                          [component.id]: formatAmountInput(
-                            normalized.toFixed(2),
-                          ),
-                        }));
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-              <label className="block text-sm font-medium text-navy">
-                Notes
-                <input
-                  className={fieldClass()}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                />
-              </label>
-              <div className="rounded-xl border border-border bg-surface/50 px-4 py-3 text-sm text-navy">
-                Estimated net (before attendance rules):{" "}
-                <span className="font-semibold">
-                  {formatMoney(estimated.net, currency)}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void save()}
-                  className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-                >
-                  {saving ? "Saving…" : "Save structure"}
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void clearStructure()}
-                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-50"
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
-          )}
+            ))}
+          </div>
+          <label className="block text-sm font-medium text-navy">
+            Notes
+            <input
+              className={fieldClass()}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </label>
+          <div className="rounded-xl border border-border bg-surface/50 px-4 py-3 text-sm text-navy">
+            Estimated net (before attendance rules):{" "}
+            <span className="font-semibold">
+              {formatMoney(estimated.net, currency)}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void save()}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save structure"}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void clearStructure()}
+              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-50"
+            >
+              Clear
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }

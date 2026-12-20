@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   RowActionsMenu,
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   createPipelineCandidate,
@@ -40,42 +43,24 @@ import {
   toApiPipelineStage,
 } from "@/lib/vacancy-map";
 
-function VacancyStatusPill({ status }: { status: VacancyStatus }) {
-  const styles: Record<VacancyStatus, string> = {
-    Draft: "bg-surface text-muted",
-    Open: "bg-primary-soft text-primary",
-    Interviewing: "bg-[#fff4e5] text-warning",
-    "Offer out": "bg-[#eef2ff] text-[#2857FF]",
-    Filled: "bg-[#e8eef8] text-navy",
-    "On hold": "bg-[#fff4e5] text-warning",
-    Closed: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const vacancyStatusTone: Record<VacancyStatus, PillTone> = {
+  Draft: "muted",
+  Open: "success",
+  Interviewing: "warning",
+  "Offer out": "accent",
+  Filled: "navy",
+  "On hold": "warning",
+  Closed: "muted",
+};
 
-function StagePill({ stage }: { stage: PipelineStage }) {
-  const styles: Record<PipelineStage, string> = {
-    Applied: "bg-surface text-muted",
-    Screening: "bg-[#eef2ff] text-[#2857FF]",
-    Interview: "bg-[#fff4e5] text-warning",
-    Offer: "bg-[#e8eef8] text-navy",
-    Hired: "bg-primary-soft text-primary",
-    Rejected: "bg-[#fdecee] text-danger",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[stage]}`}
-    >
-      {stage}
-    </span>
-  );
-}
+const stageTone: Record<PipelineStage, PillTone> = {
+  Applied: "muted",
+  Screening: "accent",
+  Interview: "warning",
+  Offer: "navy",
+  Hired: "success",
+  Rejected: "danger",
+};
 
 function Avatar({
   initials,
@@ -642,37 +627,6 @@ function csvCell(value: string) {
   return value;
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "success" | "warning" | "danger" | "muted";
-}) {
-  const hintClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : tone === "danger"
-          ? "text-danger"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy sm:text-3xl">
-        {value}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function EmptyList({ message }: { message: string }) {
   return (
     <div className="px-5 py-12 text-center">
@@ -737,7 +691,7 @@ function VacancyTable({
               <td className="px-5 py-3.5 text-muted">{row.applicants}</td>
               <td className="px-5 py-3.5 text-muted">{row.recruiter}</td>
               <td className="px-5 py-3.5">
-                <VacancyStatusPill status={row.status} />
+                <Pill tone={vacancyStatusTone[row.status]}>{row.status}</Pill>
               </td>
               <td
                 className="px-5 py-3.5 text-right"
@@ -806,7 +760,7 @@ function PipelineTable({
               </td>
               <td className="px-5 py-3.5 text-navy">{row.vacancyTitle}</td>
               <td className="px-5 py-3.5">
-                <StagePill stage={row.stage} />
+                <Pill tone={stageTone[row.stage]}>{row.stage}</Pill>
               </td>
               <td className="px-5 py-3.5 text-muted">{row.source}</td>
               <td className="px-5 py-3.5 font-semibold text-navy">
@@ -831,53 +785,6 @@ function PipelineTable({
   );
 }
 
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{title}</h3>
-            <p className="mt-1 text-sm text-muted">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function VacancyDetailModal({
   record,
   onClose,
@@ -888,12 +795,13 @@ function VacancyDetailModal({
   onPipeline: () => void;
 }) {
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={record.title}
-      subtitle={`${record.reference} · ${record.employmentType}`}
+      description={`${record.reference} · ${record.employmentType}`}
       onClose={onClose}
     >
-      <VacancyStatusPill status={record.status} />
+      <Pill tone={vacancyStatusTone[record.status]}>{record.status}</Pill>
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
         <DetailTile
           label="Client / scope"
@@ -928,7 +836,7 @@ function VacancyDetailModal({
           Edit vacancy
         </Link>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -942,9 +850,10 @@ function PipelineDetailModal({
   onAdvance: () => void;
 }) {
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={record.candidateName}
-      subtitle={`${record.vacancyTitle} · ${record.clientCompany ?? "Internal"}`}
+      description={`${record.vacancyTitle} · ${record.clientCompany ?? "Internal"}`}
       onClose={onClose}
     >
       <div className="flex items-center gap-3">
@@ -955,7 +864,7 @@ function PipelineDetailModal({
         </div>
       </div>
       <div className="mt-4">
-        <StagePill stage={record.stage} />
+        <Pill tone={stageTone[record.stage]}>{record.stage}</Pill>
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
         <DetailTile label="Vacancy" value={record.vacancyTitle} />
@@ -981,7 +890,7 @@ function PipelineDetailModal({
           Open candidates
         </Link>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1051,9 +960,10 @@ function AddCandidateModal({
   }
 
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title="Add candidate"
-      subtitle="Attach someone to a vacancy pipeline."
+      description="Attach someone to a vacancy pipeline."
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1104,6 +1014,6 @@ function AddCandidateModal({
           Add to pipeline
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import {
   FieldSelect,
 } from "@/components/clients/form-fields";
@@ -24,6 +24,13 @@ import {
   type NotificationMatrix,
   type SecuritySettingsData,
 } from "@/lib/company-settings";
+import {
+  downloadCompanyPlatformInvoicePdf,
+  listCompanyPlatformInvoices,
+  startPlatformInvoiceCheckout,
+  type ApiCompanyPlatformInvoice,
+} from "@/lib/api";
+import { formatMoney } from "@/lib/money";
 import { toast } from "@/lib/toast";
 
 function formatUsage(used: number, allowance: number) {
@@ -269,29 +276,170 @@ export function SubscriptionBillingPanel() {
         >
           Change Billing Cycle
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            toast.info("View Invoices", "Platform invoices will open next.")
-          }
-          className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-        >
-          View Invoices
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            toast.info(
-              "Update Payment Method",
-              "Payment method management will open next.",
-            )
-          }
-          className="rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-        >
-          Update Payment Method
-        </button>
       </div>
+      <PlatformInvoicesList />
     </section>
+  );
+}
+
+const INVOICE_STATUS_STYLES: Record<ApiCompanyPlatformInvoice["status"], string> = {
+  open: "bg-blue-50 text-blue-700",
+  overdue: "bg-red-50 text-red-700",
+  paid: "bg-emerald-50 text-emerald-700",
+  void: "bg-surface text-muted",
+};
+
+function PlatformInvoicesList() {
+  const searchParams = useSearchParams();
+  const [invoices, setInvoices] = useState<ApiCompanyPlatformInvoice[] | null>(null);
+  const [onlinePaymentEnabled, setOnlinePaymentEnabled] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      listCompanyPlatformInvoices()
+        .then((result) => {
+          setInvoices(result.items);
+          setOnlinePaymentEnabled(result.onlinePaymentEnabled);
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : "Unable to load invoices.");
+        }),
+    [],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const paymentResult = searchParams.get("payment");
+  useEffect(() => {
+    if (paymentResult === "success") {
+      // The webhook usually lands within seconds of the redirect.
+      toast.success(
+        "Payment submitted",
+        "We are confirming it with Bachs. The invoice updates shortly.",
+      );
+      const timer = window.setTimeout(() => void load(), 5000);
+      return () => window.clearTimeout(timer);
+    }
+    if (paymentResult === "cancelled") {
+      toast.info("Payment cancelled", "No charge was made.");
+    }
+  }, [paymentResult, load]);
+
+  async function onPay(invoice: ApiCompanyPlatformInvoice) {
+    setBusyId(invoice.id);
+    try {
+      const { checkoutUrl } = await startPlatformInvoiceCheckout(invoice.id);
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      toast.error(
+        "Could not start payment",
+        err instanceof Error ? err.message : "Please try again.",
+      );
+      setBusyId(null);
+    }
+  }
+
+  async function onDownload(invoice: ApiCompanyPlatformInvoice) {
+    setBusyId(invoice.id);
+    try {
+      await downloadCompanyPlatformInvoicePdf(invoice.id, invoice.invoiceNumber);
+    } catch (err) {
+      toast.error(
+        "Download failed",
+        err instanceof Error ? err.message : "Please try again.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="border-t border-border px-6 py-6 sm:px-8">
+      <h3 className="text-base font-semibold text-navy">WorkVale Invoices</h3>
+      <p className="mt-1 text-sm text-muted">
+        Your subscription invoices from WorkVale.
+        {onlinePaymentEnabled
+          ? " Pay open invoices securely by card or bank transfer through Bachs."
+          : " Online payment is not enabled yet; contact WorkVale billing to pay."}
+      </p>
+
+      {error ? (
+        <p className="mt-4 text-sm text-red-600">{error}</p>
+      ) : invoices === null ? (
+        <p className="mt-4 text-sm text-muted">Loading invoices…</p>
+      ) : invoices.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">No invoices yet.</p>
+      ) : (
+        <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="bg-surface text-xs tracking-wide text-muted uppercase">
+              <tr>
+                <th className="px-4 py-3 font-medium">Invoice</th>
+                <th className="px-4 py-3 font-medium">Period</th>
+                <th className="px-4 py-3 font-medium">Amount</th>
+                <th className="px-4 py-3 font-medium">Due</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 text-right font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {invoices.map((invoice) => (
+                <tr key={invoice.id}>
+                  <td className="px-4 py-3 font-medium text-navy">
+                    {invoice.invoiceNumber}
+                  </td>
+                  <td className="px-4 py-3 text-muted">
+                    {invoice.periodLabel ?? invoice.subscriptionPlan ?? "—"}
+                  </td>
+                  <td className="px-4 py-3 text-navy">
+                    {formatMoney(invoice.amount, invoice.currency)}
+                  </td>
+                  <td className="px-4 py-3 text-muted">
+                    {invoice.status === "paid" && invoice.paidAt
+                      ? `Paid ${invoice.paidAt}`
+                      : invoice.dueAt}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${INVOICE_STATUS_STYLES[invoice.status] ?? "bg-surface text-muted"}`}
+                    >
+                      {invoice.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === invoice.id}
+                        onClick={() => void onDownload(invoice)}
+                        className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy hover:bg-surface disabled:opacity-60"
+                      >
+                        PDF
+                      </button>
+                      {invoice.payable && onlinePaymentEnabled ? (
+                        <button
+                          type="button"
+                          disabled={busyId === invoice.id}
+                          onClick={() => void onPay(invoice)}
+                          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+                        >
+                          {busyId === invoice.id ? "Opening…" : "Pay now"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

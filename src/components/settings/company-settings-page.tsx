@@ -18,6 +18,7 @@ import {
 } from "@/components/settings/general-panels";
 import { AccountSecurityPanel } from "@/components/settings/account-security-panel";
 import { MyProfilePanel } from "@/components/settings/my-profile-panel";
+import { CompanyVerificationPanel } from "@/components/settings/company-verification-panel";
 import {
   AttendanceSettingsPanel,
   BillingSettingsPanel,
@@ -45,6 +46,7 @@ const SELF_LOADED_SECTIONS = new Set<SettingsSectionId>([
   "workspace-modules",
   "payroll-settings",
   "billing-settings",
+  "company-verification",
 ]);
 
 function SettingsContent({
@@ -144,6 +146,9 @@ function SettingsContent({
             ) : null}
             {section === "my-profile" ? <MyProfilePanel /> : null}
             {section === "account-security" ? <AccountSecurityPanel /> : null}
+            {section === "company-verification" ? (
+              <CompanyVerificationPanel />
+            ) : null}
             {section === "subscription-billing" ? (
               <SubscriptionBillingPanel />
             ) : null}

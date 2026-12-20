@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BillingPeriodsPanel } from "@/components/billing/billing-periods-panel";
 import {
@@ -12,6 +12,7 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
 import {
   createClientInvoice,
   getClientInvoice,
@@ -441,6 +442,7 @@ function CreateInvoiceModal({
   onClose: () => void;
   onCreated: (invoiceId: string) => Promise<void>;
 }) {
+  const formId = useId();
   const bounds = monthBounds();
   const [saving, setSaving] = useState(false);
   const [clients, setClients] = useState<ApiClient[]>([]);
@@ -524,167 +526,13 @@ function CreateInvoiceModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <form
-        onSubmit={(event) => void onSubmit(event)}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
-      >
-        <h3 className="text-lg font-bold text-navy">Create invoice</h3>
-        <p className="mt-1 text-sm text-muted">
-          Start a draft invoice for a client. You can edit lines before
-          submitting for approval.
-        </p>
-
-        <div className="mt-4 space-y-3">
-          <CustomSelect
-            label="Client"
-            value={clientId}
-            onChange={setClientId}
-            options={[
-              { value: "", label: "Select client" },
-              ...clients.map((client) => ({
-                value: client.id,
-                label: client.name,
-              })),
-            ]}
-          />
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block text-sm font-medium text-navy">
-              Period start
-              <input
-                required
-                type="date"
-                value={periodStart}
-                onChange={(event) => setPeriodStart(event.target.value)}
-                className={`mt-1 w-full ${fieldClass()}`}
-              />
-            </label>
-            <label className="block text-sm font-medium text-navy">
-              Period end
-              <input
-                required
-                type="date"
-                value={periodEnd}
-                onChange={(event) => setPeriodEnd(event.target.value)}
-                className={`mt-1 w-full ${fieldClass()}`}
-              />
-            </label>
-            <label className="block text-sm font-medium text-navy">
-              Due date
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(event) => setDueDate(event.target.value)}
-                className={`mt-1 w-full ${fieldClass()}`}
-              />
-            </label>
-          </div>
-
-          <label className="block text-sm font-medium text-navy">
-            Notes
-            <input
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              className={`mt-1 w-full ${fieldClass()}`}
-            />
-          </label>
-
-          <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-navy">Line items</p>
-              <button
-                type="button"
-                onClick={() =>
-                  setLines((prev) => [
-                    ...prev,
-                    {
-                      key: `line-${Date.now()}`,
-                      description: "",
-                      quantity: "1",
-                      unitAmount: "",
-                    },
-                  ])
-                }
-                className="text-sm font-semibold text-primary hover:underline"
-              >
-                Add line
-              </button>
-            </div>
-            <div className="mt-2 space-y-2">
-              {lines.map((line) => (
-                <div
-                  key={line.key}
-                  className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_88px_120px_auto]"
-                >
-                  <input
-                    value={line.description}
-                    onChange={(event) =>
-                      setLines((prev) =>
-                        prev.map((row) =>
-                          row.key === line.key
-                            ? { ...row, description: event.target.value }
-                            : row,
-                        ),
-                      )
-                    }
-                    placeholder="Description"
-                    className={fieldClass()}
-                  />
-                  <input
-                    value={line.quantity}
-                    onChange={(event) =>
-                      setLines((prev) =>
-                        prev.map((row) =>
-                          row.key === line.key
-                            ? {
-                                ...row,
-                                quantity: formatAmountInput(event.target.value),
-                              }
-                            : row,
-                        ),
-                      )
-                    }
-                    placeholder="Qty"
-                    className={fieldClass()}
-                  />
-                  <input
-                    value={line.unitAmount}
-                    onChange={(event) =>
-                      setLines((prev) =>
-                        prev.map((row) =>
-                          row.key === line.key
-                            ? {
-                                ...row,
-                                unitAmount: formatAmountInput(
-                                  event.target.value,
-                                ),
-                              }
-                            : row,
-                        ),
-                      )
-                    }
-                    placeholder="Unit amount"
-                    className={fieldClass()}
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLines((prev) =>
-                        prev.filter((row) => row.key !== line.key),
-                      )
-                    }
-                    className="text-xs font-semibold text-danger hover:underline sm:justify-self-end"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-5 flex justify-end gap-2">
+    <Modal
+      title="Create invoice"
+      description="Start a draft invoice for a client. You can edit lines before submitting for approval."
+      onClose={onClose}
+      size="lg"
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
@@ -694,14 +542,168 @@ function CreateInvoiceModal({
           </button>
           <button
             type="submit"
+            form={formId}
             disabled={saving}
             className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
           >
             {saving ? "Creating…" : "Create draft"}
           </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(event) => void onSubmit(event)}
+        className="space-y-3"
+      >
+        <CustomSelect
+          label="Client"
+          value={clientId}
+          onChange={setClientId}
+          options={[
+            { value: "", label: "Select client" },
+            ...clients.map((client) => ({
+              value: client.id,
+              label: client.name,
+            })),
+          ]}
+        />
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="block text-sm font-medium text-navy">
+            Period start
+            <input
+              required
+              type="date"
+              value={periodStart}
+              onChange={(event) => setPeriodStart(event.target.value)}
+              className={`mt-1 w-full ${fieldClass()}`}
+            />
+          </label>
+          <label className="block text-sm font-medium text-navy">
+            Period end
+            <input
+              required
+              type="date"
+              value={periodEnd}
+              onChange={(event) => setPeriodEnd(event.target.value)}
+              className={`mt-1 w-full ${fieldClass()}`}
+            />
+          </label>
+          <label className="block text-sm font-medium text-navy">
+            Due date
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+              className={`mt-1 w-full ${fieldClass()}`}
+            />
+          </label>
+        </div>
+
+        <label className="block text-sm font-medium text-navy">
+          Notes
+          <input
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            className={`mt-1 w-full ${fieldClass()}`}
+          />
+        </label>
+
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-navy">Line items</p>
+            <button
+              type="button"
+              onClick={() =>
+                setLines((prev) => [
+                  ...prev,
+                  {
+                    key: `line-${Date.now()}`,
+                    description: "",
+                    quantity: "1",
+                    unitAmount: "",
+                  },
+                ])
+              }
+              className="text-sm font-semibold text-primary hover:underline"
+            >
+              Add line
+            </button>
+          </div>
+          <div className="mt-2 space-y-2">
+            {lines.map((line) => (
+              <div
+                key={line.key}
+                className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_88px_120px_auto]"
+              >
+                <input
+                  value={line.description}
+                  onChange={(event) =>
+                    setLines((prev) =>
+                      prev.map((row) =>
+                        row.key === line.key
+                          ? { ...row, description: event.target.value }
+                          : row,
+                      ),
+                    )
+                  }
+                  placeholder="Description"
+                  className={fieldClass()}
+                />
+                <input
+                  value={line.quantity}
+                  onChange={(event) =>
+                    setLines((prev) =>
+                      prev.map((row) =>
+                        row.key === line.key
+                          ? {
+                              ...row,
+                              quantity: formatAmountInput(event.target.value),
+                            }
+                          : row,
+                      ),
+                    )
+                  }
+                  placeholder="Qty"
+                  className={fieldClass()}
+                />
+                <input
+                  value={line.unitAmount}
+                  onChange={(event) =>
+                    setLines((prev) =>
+                      prev.map((row) =>
+                        row.key === line.key
+                          ? {
+                              ...row,
+                              unitAmount: formatAmountInput(
+                                event.target.value,
+                              ),
+                            }
+                          : row,
+                      ),
+                    )
+                  }
+                  placeholder="Unit amount"
+                  className={fieldClass()}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLines((prev) =>
+                      prev.filter((row) => row.key !== line.key),
+                    )
+                  }
+                  className="text-xs font-semibold text-danger hover:underline sm:justify-self-end"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 

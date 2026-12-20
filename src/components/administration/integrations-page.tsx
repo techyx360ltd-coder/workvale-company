@@ -7,6 +7,8 @@ import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import { CsvImportWizard } from "@/components/administration/csv-import-wizard";
 import { DeveloperAccessWizard } from "@/components/administration/developer-access-wizard";
 import { GoogleSheetsImportWizard } from "@/components/administration/google-sheets-import-wizard";
@@ -76,21 +78,12 @@ function mapApiIntegration(row: ApiCompanyIntegration): IntegrationRecord {
   };
 }
 
-function StatusPill({ status }: { status: IntegrationStatus }) {
-  const styles: Record<IntegrationStatus, string> = {
-    Connected: "bg-primary-soft text-primary",
-    "Not connected": "bg-surface text-muted",
-    "Needs attention": "bg-[#fff4e5] text-warning",
-    "Coming soon": "bg-[#eef2ff] text-[#2857FF]",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const integrationStatusTone: Record<IntegrationStatus, PillTone> = {
+  Connected: "success",
+  "Not connected": "muted",
+  "Needs attention": "warning",
+  "Coming soon": "accent",
+};
 
 export function IntegrationsPage() {
   const { openSidebar } = useDashboardShell();
@@ -386,13 +379,13 @@ export function IntegrationsPage() {
             label="Connected"
             value={stats.connected}
             hint="Live in this workspace"
-            hintTone="success"
+            tone="success"
           />
           <StatCard
             label="Needs attention"
             value={stats.attention}
             hint="Reconnect or update credentials"
-            hintTone={stats.attention > 0 ? "warning" : "muted"}
+            tone={stats.attention > 0 ? "warning" : "muted"}
           />
           <StatCard
             label="Available"
@@ -523,7 +516,7 @@ export function IntegrationsPage() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <IntegrationMark item={item} size="md" />
-                      <StatusPill status={item.status} />
+                      <Pill tone={integrationStatusTone[item.status]}>{item.status}</Pill>
                     </div>
                     <p className="mt-3 font-semibold text-navy">{item.name}</p>
                   </button>
@@ -567,7 +560,7 @@ export function IntegrationsPage() {
                     >
                       {selected.name}
                     </h2>
-                    <StatusPill status={selected.status} />
+                    <Pill tone={integrationStatusTone[selected.status]}>{selected.status}</Pill>
                   </div>
                   <p className="mt-0.5 text-sm text-muted">{selected.provider}</p>
                 </div>
@@ -832,34 +825,5 @@ function InfoTile({ label, value }: { label: string; value: string }) {
       </p>
       <p className="mt-1 text-sm font-semibold text-navy">{value}</p>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }

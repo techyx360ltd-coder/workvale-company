@@ -7,10 +7,13 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   RowActionsMenu,
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   createExpenseClaim,
   listEmployees,
@@ -45,22 +48,13 @@ import {
 } from "@/lib/money";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: ExpenseClaimStatus }) {
-  const styles: Record<ExpenseClaimStatus, string> = {
-    Draft: "bg-surface text-muted",
-    Pending: "bg-[#fff4e5] text-warning",
-    Approved: "bg-primary-soft text-primary",
-    Rejected: "bg-[#fdecee] text-danger",
-    Paid: "bg-[#e8eef8] text-navy",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const claimStatusTone: Record<ExpenseClaimStatus, PillTone> = {
+  Draft: "muted",
+  Pending: "warning",
+  Approved: "success",
+  Rejected: "danger",
+  Paid: "navy",
+};
 
 function Avatar({
   initials,
@@ -658,7 +652,9 @@ export function ExpensesPage() {
                         {row.expenseDateLabel}
                       </td>
                       <td className="px-5 py-3.5">
-                        <StatusPill status={row.status} />
+                        <Pill tone={claimStatusTone[row.status]}>
+                          {row.status}
+                        </Pill>
                       </td>
                       <td
                         className="px-5 py-3.5 text-right"
@@ -712,37 +708,6 @@ export function ExpensesPage() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "success" | "warning" | "danger" | "muted";
-}) {
-  const hintClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : tone === "danger"
-          ? "text-danger"
-          : "text-muted";
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy sm:text-3xl">
-        {value}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
 function CreateClaimModal({
   form,
   employees,
@@ -770,172 +735,13 @@ function CreateClaimModal({
   }));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">New expense</h3>
-            <p className="mt-1 text-sm text-muted">
-              Staff reimbursement or company spend — save as draft or submit.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div className="space-y-4 overflow-y-auto p-6">
-          <CustomSelect
-            label="Expense type"
-            value={form.kind}
-            onChange={(value) =>
-              onChange({ ...form, kind: value as ExpenseClaimKind })
-            }
-            options={expenseClaimKindOptions.map((option) => ({
-              value: option,
-              label: option,
-            }))}
-          />
-          <CustomSelect
-            label={
-              form.kind === "Staff reimbursement"
-                ? "Employee to reimburse"
-                : "Incurred by (optional)"
-            }
-            value={form.employeeId}
-            onChange={(value) => onChange({ ...form, employeeId: value })}
-            options={[
-              {
-                value: "",
-                label:
-                  form.kind === "Staff reimbursement"
-                    ? "Select employee"
-                    : "No specific employee",
-              },
-              ...employeeOptions,
-            ]}
-          />
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-              Expense date
-            </span>
-            <input
-              type="date"
-              value={form.expenseDate}
-              onChange={(event) =>
-                onChange({ ...form, expenseDate: event.target.value })
-              }
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-          <CustomSelect
-            label="Category"
-            value={form.category}
-            onChange={(value) =>
-              onChange({
-                ...form,
-                category: value as ExpenseClaimCategory,
-              })
-            }
-            options={expenseClaimCategoryOptions.map((option) => ({
-              value: option,
-              label: option,
-            }))}
-          />
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-              Amount (₦)
-            </span>
-            <input
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={form.amount}
-              onChange={(event) =>
-                onChange({
-                  ...form,
-                  amount: formatAmountInput(event.target.value),
-                })
-              }
-              onBlur={() => {
-                const normalized = toApiAmount(form.amount);
-                if (!normalized) return;
-                onChange({
-                  ...form,
-                  amount: formatAmountInput(normalized),
-                });
-              }}
-              placeholder="1,000.00"
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-              Description
-            </span>
-            <textarea
-              value={form.description}
-              onChange={(event) =>
-                onChange({ ...form, description: event.target.value })
-              }
-              rows={3}
-              placeholder="What was this expense for?"
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-              Receipt
-            </span>
-            <input
-              type="file"
-              accept="image/*,.pdf"
-              disabled={uploadingReceipt}
-              onChange={(event) =>
-                onUpload(event.target.files?.[0] ?? null)
-              }
-              className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-primary-hover"
-            />
-            {form.receiptName ? (
-              <p className="mt-2 text-xs text-primary">{form.receiptName}</p>
-            ) : uploadingReceipt ? (
-              <p className="mt-2 text-xs text-muted">Uploading…</p>
-            ) : null}
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-              Notes (optional)
-            </span>
-            <textarea
-              value={form.notes}
-              onChange={(event) =>
-                onChange({ ...form, notes: event.target.value })
-              }
-              rows={2}
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-col gap-2 border-t border-border px-6 py-4 sm:flex-row sm:justify-end">
+    <Modal
+      title="New expense"
+      description="Staff reimbursement or company spend — save as draft or submit."
+      onClose={onClose}
+      bodyClassName="space-y-4 p-6"
+      footer={
+        <>
           <button
             type="button"
             disabled={saving}
@@ -952,9 +758,140 @@ function CreateClaimModal({
           >
             {saving ? "Saving…" : "Submit for approval"}
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <CustomSelect
+        label="Expense type"
+        value={form.kind}
+        onChange={(value) =>
+          onChange({ ...form, kind: value as ExpenseClaimKind })
+        }
+        options={expenseClaimKindOptions.map((option) => ({
+          value: option,
+          label: option,
+        }))}
+      />
+      <CustomSelect
+        label={
+          form.kind === "Staff reimbursement"
+            ? "Employee to reimburse"
+            : "Incurred by (optional)"
+        }
+        value={form.employeeId}
+        onChange={(value) => onChange({ ...form, employeeId: value })}
+        options={[
+          {
+            value: "",
+            label:
+              form.kind === "Staff reimbursement"
+                ? "Select employee"
+                : "No specific employee",
+          },
+          ...employeeOptions,
+        ]}
+      />
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+          Expense date
+        </span>
+        <input
+          type="date"
+          value={form.expenseDate}
+          onChange={(event) =>
+            onChange({ ...form, expenseDate: event.target.value })
+          }
+          className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+      <CustomSelect
+        label="Category"
+        value={form.category}
+        onChange={(value) =>
+          onChange({
+            ...form,
+            category: value as ExpenseClaimCategory,
+          })
+        }
+        options={expenseClaimCategoryOptions.map((option) => ({
+          value: option,
+          label: option,
+        }))}
+      />
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+          Amount (₦)
+        </span>
+        <input
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={form.amount}
+          onChange={(event) =>
+            onChange({
+              ...form,
+              amount: formatAmountInput(event.target.value),
+            })
+          }
+          onBlur={() => {
+            const normalized = toApiAmount(form.amount);
+            if (!normalized) return;
+            onChange({
+              ...form,
+              amount: formatAmountInput(normalized),
+            });
+          }}
+          placeholder="1,000.00"
+          className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+          Description
+        </span>
+        <textarea
+          value={form.description}
+          onChange={(event) =>
+            onChange({ ...form, description: event.target.value })
+          }
+          rows={3}
+          placeholder="What was this expense for?"
+          className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+          Receipt
+        </span>
+        <input
+          type="file"
+          accept="image/*,.pdf"
+          disabled={uploadingReceipt}
+          onChange={(event) =>
+            onUpload(event.target.files?.[0] ?? null)
+          }
+          className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-primary-hover"
+        />
+        {form.receiptName ? (
+          <p className="mt-2 text-xs text-primary">{form.receiptName}</p>
+        ) : uploadingReceipt ? (
+          <p className="mt-2 text-xs text-muted">Uploading…</p>
+        ) : null}
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+          Notes (optional)
+        </span>
+        <textarea
+          value={form.notes}
+          onChange={(event) =>
+            onChange({ ...form, notes: event.target.value })
+          }
+          rows={2}
+          className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+        />
+      </label>
+    </Modal>
   );
 }
 
@@ -1022,315 +959,286 @@ function ClaimDetailModal({
   }));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{record.reference}</h3>
-            <p className="mt-1 text-sm text-muted">
-              {record.employeeName} · {record.category}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div className="overflow-y-auto p-6">
-          <div className="flex items-center gap-3">
-            <Avatar initials={record.initials} accent={record.accent} />
-            <div>
-              <p className="font-semibold text-navy">{record.employeeName}</p>
-              <p className="text-xs text-muted">
-                {record.jobTitle} · {record.employeeNumber}
-              </p>
-              <p className="text-xs text-muted">
-                {record.clientName ?? "Internal"} · {record.workLocation}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <StatusPill status={record.status} />
-            <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy">
-              {record.kind}
-            </span>
-            <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy">
-              {record.amountLabel}
-            </span>
-          </div>
-
-          {canEditDraft ? (
-            <div className="mt-5 space-y-4">
-              <CustomSelect
-                label="Expense type"
-                value={kind}
-                onChange={(value) => setKind(value as ExpenseClaimKind)}
-                options={expenseClaimKindOptions.map((option) => ({
-                  value: option,
-                  label: option,
-                }))}
-              />
-              <CustomSelect
-                label={
-                  kind === "Staff reimbursement"
-                    ? "Employee to reimburse"
-                    : "Incurred by (optional)"
-                }
-                value={employeeId}
-                onChange={setEmployeeId}
-                options={[
-                  {
-                    value: "",
-                    label:
-                      kind === "Staff reimbursement"
-                        ? "Select employee"
-                        : "No specific employee",
-                  },
-                  ...employeeOptions,
-                ]}
-              />
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-                  Expense date
-                </span>
-                <input
-                  type="date"
-                  value={expenseDate}
-                  onChange={(event) => setExpenseDate(event.target.value)}
-                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-                />
-              </label>
-              <CustomSelect
-                label="Category"
-                value={category}
-                onChange={(value) =>
-                  setCategory(value as ExpenseClaimCategory)
-                }
-                options={expenseClaimCategoryOptions.map((option) => ({
-                  value: option,
-                  label: option,
-                }))}
-              />
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-                  Amount (₦)
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={amount}
-                  onChange={(event) =>
-                    setAmount(formatAmountInput(event.target.value))
-                  }
-                  onBlur={() => {
-                    const normalized = toApiAmount(amount);
-                    if (!normalized) return;
-                    setAmount(formatAmountInput(normalized));
-                  }}
-                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-                  Description
-                </span>
-                <textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  rows={3}
-                  className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-                  Notes (optional)
-                </span>
-                <textarea
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  rows={2}
-                  className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
-                />
-              </label>
-            </div>
-          ) : (
-            <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-              <DetailTile
-                label="Expense date"
-                value={record.expenseDateLabel}
-              />
-              <DetailTile label="Category" value={record.category} />
-              <DetailTile
-                label="Submitted"
-                value={record.submittedLabel ?? "Not submitted"}
-              />
-              <DetailTile
-                label="Assigned to"
-                value={record.assignedTo ?? "—"}
-              />
-              <DetailTile
-                label="Description"
-                value={record.description}
-                multiline
-              />
-              {record.notes ? (
-                <DetailTile label="Notes" value={record.notes} multiline />
-              ) : null}
-              <DetailTile label="Workflow" value={record.workflowName} />
-              {record.paidLabel ? (
-                <DetailTile label="Paid" value={record.paidLabel} />
-              ) : null}
-            </dl>
-          )}
-
-          <div className="mt-5 rounded-xl border border-border bg-surface/50 px-4 py-4">
-            <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-              Receipt
-            </p>
-            {record.receiptUrl ? (
-              <a
-                href={record.receiptUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-flex text-sm font-semibold text-primary hover:underline"
-              >
-                {record.receiptName ?? "View receipt"}
-              </a>
-            ) : canEditDraft ? (
-              <label className="mt-2 block">
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  disabled={uploadingReceipt}
-                  onChange={(event) =>
-                    onAttachReceipt(event.target.files?.[0] ?? null)
-                  }
-                  className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
-                />
-                {uploadingReceipt ? (
-                  <p className="mt-2 text-xs text-muted">Uploading…</p>
-                ) : (
-                  <p className="mt-2 text-xs text-muted">
-                    Attach a receipt before submitting.
-                  </p>
-                )}
-              </label>
-            ) : (
-              <p className="mt-2 text-sm text-muted">No receipt attached.</p>
-            )}
-            {canEditDraft && record.receiptUrl ? (
-              <label className="mt-3 block">
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  disabled={uploadingReceipt}
-                  onChange={(event) =>
-                    onAttachReceipt(event.target.files?.[0] ?? null)
-                  }
-                  className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
-                />
-                <p className="mt-2 text-xs text-muted">Replace receipt</p>
-              </label>
-            ) : null}
-          </div>
-
-          {steps.length > 0 ? (
-            <div className="mt-6 rounded-xl border border-border bg-surface/50 px-4 py-4">
-              <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-                Approval chain
-              </p>
-              <ol className="mt-3 space-y-3">
-                {steps.map((step) => (
-                  <ApprovalStepItem key={step.id} step={step} />
-                ))}
-              </ol>
-            </div>
-          ) : null}
-
-          <div className="mt-6 flex flex-col gap-2">
-            {canEditDraft ? (
-              <>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() =>
-                    onSaveDraft({
-                      kind,
-                      employeeId,
-                      expenseDate,
-                      category,
-                      amount,
-                      description,
-                      notes,
-                    })
-                  }
-                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
-                >
-                  {saving ? "Saving…" : "Save draft"}
-                </button>
-                <button
-                  type="button"
-                  disabled={saving || uploadingReceipt}
-                  onClick={onSubmit}
-                  className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
-                >
-                  Submit for approval
-                </button>
-              </>
-            ) : null}
-            {canAct ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onApprove}
-                  className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-                >
-                  Approve current step
-                </button>
-                <button
-                  type="button"
-                  onClick={onReject}
-                  className="rounded-xl border border-danger/30 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-[#fdecee]"
-                >
-                  Reject
-                </button>
-              </>
-            ) : null}
-            {record.status === "Approved" ? (
-              <button
-                type="button"
-                onClick={onMarkPaid}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-              >
-                {record.kind === "Company expense"
-                  ? "Mark as settled"
-                  : "Mark as paid"}
-              </button>
-            ) : null}
-          </div>
+    <Modal
+      title={record.reference}
+      description={`${record.employeeName} · ${record.category}`}
+      onClose={onClose}
+      size="lg"
+    >
+      <div className="flex items-center gap-3">
+        <Avatar initials={record.initials} accent={record.accent} />
+        <div>
+          <p className="font-semibold text-navy">{record.employeeName}</p>
+          <p className="text-xs text-muted">
+            {record.jobTitle} · {record.employeeNumber}
+          </p>
+          <p className="text-xs text-muted">
+            {record.clientName ?? "Internal"} · {record.workLocation}
+          </p>
         </div>
       </div>
-    </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Pill tone={claimStatusTone[record.status]}>{record.status}</Pill>
+        <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy">
+          {record.kind}
+        </span>
+        <span className="inline-flex rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-navy">
+          {record.amountLabel}
+        </span>
+      </div>
+
+      {canEditDraft ? (
+        <div className="mt-5 space-y-4">
+          <CustomSelect
+            label="Expense type"
+            value={kind}
+            onChange={(value) => setKind(value as ExpenseClaimKind)}
+            options={expenseClaimKindOptions.map((option) => ({
+              value: option,
+              label: option,
+            }))}
+          />
+          <CustomSelect
+            label={
+              kind === "Staff reimbursement"
+                ? "Employee to reimburse"
+                : "Incurred by (optional)"
+            }
+            value={employeeId}
+            onChange={setEmployeeId}
+            options={[
+              {
+                value: "",
+                label:
+                  kind === "Staff reimbursement"
+                    ? "Select employee"
+                    : "No specific employee",
+              },
+              ...employeeOptions,
+            ]}
+          />
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+              Expense date
+            </span>
+            <input
+              type="date"
+              value={expenseDate}
+              onChange={(event) => setExpenseDate(event.target.value)}
+              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+            />
+          </label>
+          <CustomSelect
+            label="Category"
+            value={category}
+            onChange={(value) =>
+              setCategory(value as ExpenseClaimCategory)
+            }
+            options={expenseClaimCategoryOptions.map((option) => ({
+              value: option,
+              label: option,
+            }))}
+          />
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+              Amount (₦)
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(event) =>
+                setAmount(formatAmountInput(event.target.value))
+              }
+              onBlur={() => {
+                const normalized = toApiAmount(amount);
+                if (!normalized) return;
+                setAmount(formatAmountInput(normalized));
+              }}
+              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+              Description
+            </span>
+            <textarea
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={3}
+              className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
+              Notes (optional)
+            </span>
+            <textarea
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              rows={2}
+              className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-navy outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/15"
+            />
+          </label>
+        </div>
+      ) : (
+        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+          <DetailTile
+            label="Expense date"
+            value={record.expenseDateLabel}
+          />
+          <DetailTile label="Category" value={record.category} />
+          <DetailTile
+            label="Submitted"
+            value={record.submittedLabel ?? "Not submitted"}
+          />
+          <DetailTile
+            label="Assigned to"
+            value={record.assignedTo ?? "—"}
+          />
+          <DetailTile
+            label="Description"
+            value={record.description}
+            multiline
+          />
+          {record.notes ? (
+            <DetailTile label="Notes" value={record.notes} multiline />
+          ) : null}
+          <DetailTile label="Workflow" value={record.workflowName} />
+          {record.paidLabel ? (
+            <DetailTile label="Paid" value={record.paidLabel} />
+          ) : null}
+        </dl>
+      )}
+
+      <div className="mt-5 rounded-xl border border-border bg-surface/50 px-4 py-4">
+        <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+          Receipt
+        </p>
+        {record.receiptUrl ? (
+          <a
+            href={record.receiptUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 inline-flex text-sm font-semibold text-primary hover:underline"
+          >
+            {record.receiptName ?? "View receipt"}
+          </a>
+        ) : canEditDraft ? (
+          <label className="mt-2 block">
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              disabled={uploadingReceipt}
+              onChange={(event) =>
+                onAttachReceipt(event.target.files?.[0] ?? null)
+              }
+              className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
+            />
+            {uploadingReceipt ? (
+              <p className="mt-2 text-xs text-muted">Uploading…</p>
+            ) : (
+              <p className="mt-2 text-xs text-muted">
+                Attach a receipt before submitting.
+              </p>
+            )}
+          </label>
+        ) : (
+          <p className="mt-2 text-sm text-muted">No receipt attached.</p>
+        )}
+        {canEditDraft && record.receiptUrl ? (
+          <label className="mt-3 block">
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              disabled={uploadingReceipt}
+              onChange={(event) =>
+                onAttachReceipt(event.target.files?.[0] ?? null)
+              }
+              className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
+            />
+            <p className="mt-2 text-xs text-muted">Replace receipt</p>
+          </label>
+        ) : null}
+      </div>
+
+      {steps.length > 0 ? (
+        <div className="mt-6 rounded-xl border border-border bg-surface/50 px-4 py-4">
+          <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+            Approval chain
+          </p>
+          <ol className="mt-3 space-y-3">
+            {steps.map((step) => (
+              <ApprovalStepItem key={step.id} step={step} />
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      <div className="mt-6 flex flex-col gap-2">
+        {canEditDraft ? (
+          <>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() =>
+                onSaveDraft({
+                  kind,
+                  employeeId,
+                  expenseDate,
+                  category,
+                  amount,
+                  description,
+                  notes,
+                })
+              }
+              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
+            >
+              {saving ? "Saving…" : "Save draft"}
+            </button>
+            <button
+              type="button"
+              disabled={saving || uploadingReceipt}
+              onClick={onSubmit}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+            >
+              Submit for approval
+            </button>
+          </>
+        ) : null}
+        {canAct ? (
+          <>
+            <button
+              type="button"
+              onClick={onApprove}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+            >
+              Approve current step
+            </button>
+            <button
+              type="button"
+              onClick={onReject}
+              className="rounded-xl border border-danger/30 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-[#fdecee]"
+            >
+              Reject
+            </button>
+          </>
+        ) : null}
+        {record.status === "Approved" ? (
+          <button
+            type="button"
+            onClick={onMarkPaid}
+            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+          >
+            {record.kind === "Company expense"
+              ? "Mark as settled"
+              : "Mark as paid"}
+          </button>
+        ) : null}
+      </div>
+    </Modal>
   );
 }
 

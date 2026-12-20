@@ -8,9 +8,11 @@ import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
-import { listClients, updateClient } from "@/lib/api";
+import { listClientsPage, updateClient } from "@/lib/api";
 import { mapClient, toApiClientStatus } from "@/lib/client-map";
 import {
   clientQuickTabs,
@@ -21,34 +23,16 @@ import {
 } from "@/lib/demo-clients";
 import { toast } from "@/lib/toast";
 
-function StatusPill({ status }: { status: ClientStatus }) {
-  const styles: Record<ClientStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    Inactive: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const clientStatusTone: Record<ClientStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+};
 
-function ContractPill({ status }: { status: ContractStatus }) {
-  const styles: Record<ContractStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    "Expiring soon": "bg-[#fff4e5] text-warning",
-    Ended: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const contractStatusTone: Record<ContractStatus, PillTone> = {
+  Active: "success",
+  "Expiring soon": "warning",
+  Ended: "muted",
+};
 
 export function ClientsPage() {
   const router = useRouter();
@@ -66,11 +50,24 @@ export function ClientsPage() {
   const [industry, setIndustry] = useState("all");
   const [accountManager, setAccountManager] = useState("all");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
+  const [serverTotal, setServerTotal] = useState(0);
 
-  async function refresh() {
-    const rows = await listClients();
-    setClients(rows.map(mapClient));
+  async function refresh(targetPage = page, targetLimit = pageSize) {
+    const apiStatus =
+      status === "Active" || quickTab === "active"
+        ? "active"
+        : status === "Inactive" || quickTab === "inactive"
+          ? "inactive"
+          : undefined;
+    const res = await listClientsPage({
+      page: targetPage,
+      limit: targetLimit,
+      status: apiStatus,
+      search: search.trim() || undefined,
+    });
+    setClients(res.items.map(mapClient));
+    setServerTotal(res.meta.total);
   }
 
   useEffect(() => {
@@ -78,7 +75,7 @@ export function ClientsPage() {
     async function load() {
       setLoading(true);
       try {
-        await refresh();
+        await refresh(page, pageSize);
       } catch (error) {
         if (!cancelled) {
           toast.error(
@@ -94,7 +91,7 @@ export function ClientsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page, pageSize, search, status, quickTab]);
 
   const industries = useMemo(
     () => Array.from(new Set(clients.map((client) => client.industry))).sort(),
@@ -165,12 +162,10 @@ export function ClientsPage() {
     industry !== "all" ||
     accountManager !== "all";
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalItems = hasActiveFilters ? filtered.length : serverTotal;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const paged = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+  const paged = filtered;
 
   useEffect(() => {
     setPage(1);
@@ -304,19 +299,19 @@ export function ClientsPage() {
             label="Active Clients"
             value={stats.active}
             hint="Currently operational"
-            hintTone="success"
+            tone="success"
           />
           <StatCard
             label="Expiring Contracts"
             value={stats.expiring}
             hint="Need renewal attention"
-            hintTone="warning"
+            tone="warning"
           />
           <StatCard
             label="Deployed Employees"
             value={stats.deployed}
             hint="Assigned across clients"
-            hintTone="success"
+            tone="success"
           />
         </div>
 
@@ -500,13 +495,17 @@ export function ClientsPage() {
                           {client.activeContracts}
                         </td>
                         <td className="px-5 py-4">
-                          <ContractPill status={client.contractStatus} />
+                          <Pill tone={contractStatusTone[client.contractStatus]}>
+                            {client.contractStatus}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4 text-muted">
                           {client.accountManager}
                         </td>
                         <td className="px-5 py-4">
-                          <StatusPill status={client.status} />
+                          <Pill tone={clientStatusTone[client.status]}>
+                            {client.status}
+                          </Pill>
                         </td>
                         <td className="px-5 py-4">
                           <RowActionsMenu
@@ -551,7 +550,7 @@ export function ClientsPage() {
               <TablePagination
                 page={currentPage}
                 pageSize={pageSize}
-                totalItems={filtered.length}
+                totalItems={totalItems}
                 itemLabel="clients"
                 onPageChange={setPage}
                 onPageSizeChange={(size) => {
@@ -564,35 +563,6 @@ export function ClientsPage() {
         </section>
       </div>
     </>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  hintTone = "muted",
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  hintTone?: "muted" | "success" | "warning" | "danger";
-}) {
-  const hintClass = {
-    muted: "text-muted",
-    success: "text-primary",
-    warning: "text-warning",
-    danger: "text-danger",
-  }[hintTone];
-
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {value.toLocaleString()}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
   );
 }
 

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
 import { FieldTextarea } from "@/components/clients/form-fields";
+import { Modal } from "@/components/ui/modal";
 import type { LeaveInformationRequest, LeaveRequest } from "@/lib/demo-leave";
 import { postLeaveInformationRequest } from "@/lib/api";
 import {
@@ -22,6 +23,7 @@ export function RequestLeaveInformationModal({
   onClose,
   onSent,
 }: RequestLeaveInformationModalProps) {
+  const formId = useId();
   const [message, setMessage] = useState(() =>
     defaultLeaveInformationMessage(request),
   );
@@ -80,72 +82,62 @@ export function RequestLeaveInformationModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="border-b border-border px-6 py-5">
-          <p className="text-xs font-semibold tracking-wide text-primary uppercase">
+    <Modal
+      title={
+        <>
+          <span className="block text-xs font-semibold tracking-wide text-primary uppercase">
             Request information
-          </p>
-          <h3 className="mt-1 text-lg font-semibold text-navy">
-            {request.reference}
-          </h3>
-          <p className="mt-1 text-sm text-muted">
-            Sends a direct message to {request.employeeName} with your questions
-            about this leave request.
-          </p>
-        </div>
-
-        <form
-          onSubmit={(event) => void handleSubmit(event)}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-5"
-        >
-          <FieldTextarea
-            id="leave-info-request-message"
-            label="Message"
-            value={message}
-            onChange={setMessage}
-            placeholder="Describe what you need from the employee…"
-          />
-
-          <p className="mt-2 text-xs text-muted">
-            The leave reference and dates are included so the employee knows
-            which request you mean. They can reply in Messages.
-          </p>
-
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
-            {conversationId ? (
-              <Link
-                href={`/messages?conversation=${conversationId}`}
-                className="rounded-xl border border-border px-4 py-2.5 text-center text-sm font-semibold text-navy hover:bg-surface"
-              >
-                Open in Messages
-              </Link>
-            ) : null}
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+          </span>
+          <span className="mt-1 block">{request.reference}</span>
+        </>
+      }
+      description={`Sends a direct message to ${request.employeeName} with your questions about this leave request.`}
+      onClose={onClose}
+      bodyClassName="px-6 py-5"
+      footer={
+        <>
+          {conversationId ? (
+            <Link
+              href={`/messages?conversation=${conversationId}`}
+              className="rounded-xl border border-border px-4 py-2.5 text-center text-sm font-semibold text-navy hover:bg-surface"
             >
-              {conversationId ? "Done" : "Cancel"}
+              Open in Messages
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+          >
+            {conversationId ? "Done" : "Cancel"}
+          </button>
+          {!conversationId ? (
+            <button
+              type="submit"
+              form={formId}
+              disabled={sending || !message.trim()}
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+            >
+              {sending ? "Sending…" : "Send message"}
             </button>
-            {!conversationId ? (
-              <button
-                type="submit"
-                disabled={sending || !message.trim()}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
-              >
-                {sending ? "Sending…" : "Send message"}
-              </button>
-            ) : null}
-          </div>
-        </form>
-      </div>
-    </div>
+          ) : null}
+        </>
+      }
+    >
+      <form id={formId} onSubmit={(event) => void handleSubmit(event)}>
+        <FieldTextarea
+          id="leave-info-request-message"
+          label="Message"
+          value={message}
+          onChange={setMessage}
+          placeholder="Describe what you need from the employee…"
+        />
+
+        <p className="mt-2 text-xs text-muted">
+          The leave reference and dates are included so the employee knows
+          which request you mean. They can reply in Messages.
+        </p>
+      </form>
+    </Modal>
   );
 }

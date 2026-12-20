@@ -8,16 +8,18 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { Modal } from "@/components/ui/modal";
+import { Pill, type PillTone } from "@/components/ui/pill";
 import {
   RowActionsMenu,
   type RowActionItem,
 } from "@/components/ui/row-actions-menu";
+import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
   applyAiDraft,
@@ -53,39 +55,22 @@ const draftKindOptions: { value: ApiAiDraftKind; label: string }[] = [
   { value: "screening_note", label: "Screening note" },
 ];
 
-function FitPill({ fit }: { fit: ApiAiFit }) {
-  const styles: Record<ApiAiFit, string> = {
-    strong: "bg-primary-soft text-primary",
-    review: "bg-[#fff4e5] text-warning",
-    low: "bg-[#fdecee] text-danger",
-  };
-  const labels: Record<ApiAiFit, string> = {
-    strong: "Strong",
-    review: "Review",
-    low: "Low",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[fit]}`}
-    >
-      {labels[fit]}
-    </span>
-  );
-}
+const fitTone: Record<ApiAiFit, PillTone> = {
+  strong: "success",
+  review: "warning",
+  low: "danger",
+};
 
-function DraftStatusPill({ status }: { status: ApiAiDraft["status"] }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
-        status === "ready"
-          ? "bg-primary-soft text-primary"
-          : "bg-[#fff4e5] text-warning"
-      }`}
-    >
-      {status === "ready" ? "Ready" : "Needs review"}
-    </span>
-  );
-}
+const fitLabel: Record<ApiAiFit, string> = {
+  strong: "Strong",
+  review: "Review",
+  low: "Low",
+};
+
+const draftStatusTone: Record<ApiAiDraft["status"], PillTone> = {
+  ready: "success",
+  needs_review: "warning",
+};
 
 function Avatar({ initials, accent }: { initials: string; accent: string }) {
   return (
@@ -865,7 +850,7 @@ function MatchTable({
                 </p>
               </td>
               <td className="px-5 py-3.5">
-                <FitPill fit={row.fit} />
+                <Pill tone={fitTone[row.fit]}>{fitLabel[row.fit]}</Pill>
               </td>
               <td className="px-5 py-3.5 font-semibold text-navy">{row.score}</td>
               <td className="max-w-xs px-5 py-3.5 whitespace-normal text-muted">
@@ -923,7 +908,9 @@ function DraftTable({
               <td className="px-5 py-3.5 text-navy">{row.vacancyTitle}</td>
               <td className="px-5 py-3.5 text-muted">{row.updatedLabel}</td>
               <td className="px-5 py-3.5">
-                <DraftStatusPill status={row.status} />
+                <Pill tone={draftStatusTone[row.status]}>
+                  {row.status === "ready" ? "Ready" : "Needs review"}
+                </Pill>
               </td>
               <td
                 className="px-5 py-3.5 text-right"
@@ -1085,81 +1072,6 @@ function csvCell(value: string) {
   return value;
 }
 
-function StatCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: "success" | "warning" | "muted";
-}) {
-  const hintClass =
-    tone === "success"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : "text-muted";
-  return (
-    <article className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_24px_rgba(5,28,61,0.04)] sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-navy sm:text-3xl">
-        {value}
-      </p>
-      <p className={`mt-2 text-xs font-medium ${hintClass}`}>{hint}</p>
-    </article>
-  );
-}
-
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{title}</h3>
-            <p className="mt-1 text-sm text-muted">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function MatchDetailModal({
   record,
   pinned,
@@ -1174,9 +1086,10 @@ function MatchDetailModal({
   onQuestions: () => void;
 }) {
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={record.candidateName}
-      subtitle={`${record.vacancyTitle} · ${record.clientCompany ?? "Internal"}`}
+      description={`${record.vacancyTitle} · ${record.clientCompany ?? "Internal"}`}
       onClose={onClose}
     >
       <div className="flex items-center gap-3">
@@ -1186,7 +1099,7 @@ function MatchDetailModal({
             Score {record.score} · {record.stageLabel}
           </p>
           <div className="mt-1">
-            <FitPill fit={record.fit} />
+            <Pill tone={fitTone[record.fit]}>{fitLabel[record.fit]}</Pill>
           </div>
         </div>
       </div>
@@ -1220,7 +1133,7 @@ function MatchDetailModal({
           Open candidates
         </Link>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1257,12 +1170,15 @@ function DraftPreviewModal({
     record.kind === "screening_note" ||
     record.kind === "offer_outline";
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title={record.title}
-      subtitle={`${record.kindLabel} · ${record.vacancyTitle}`}
+      description={`${record.kindLabel} · ${record.vacancyTitle}`}
       onClose={onClose}
     >
-      <DraftStatusPill status={record.status} />
+      <Pill tone={draftStatusTone[record.status]}>
+        {record.status === "ready" ? "Ready" : "Needs review"}
+      </Pill>
       <p className="mt-4 text-sm whitespace-pre-wrap text-navy">{record.body}</p>
       <div className="mt-6 flex flex-col gap-2">
         <button
@@ -1293,7 +1209,7 @@ function DraftPreviewModal({
           </button>
         ) : null}
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -1349,9 +1265,10 @@ function GenerateDraftModal({
   }
 
   return (
-    <ModalShell
+    <Modal
+      size="lg"
       title="New draft"
-      subtitle="Generate job text, an interview kit, or a screening note from a live vacancy."
+      description="Generate job text, an interview kit, or a screening note from a live vacancy."
       onClose={onClose}
     >
       <div className="space-y-3">
@@ -1416,6 +1333,6 @@ function GenerateDraftModal({
           {saving ? "Generating…" : "Generate draft"}
         </button>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }

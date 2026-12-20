@@ -8,6 +8,8 @@ import {
   EmploymentDonut,
 } from "@/components/dashboard/charts";
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   getDashboardSummary,
   listClients,
@@ -26,23 +28,13 @@ type PillStatus =
   | "inactive"
   | "prospect";
 
-function StatusPill({ status }: { status: PillStatus }) {
-  const styles: Record<PillStatus, string> = {
-    Completed: "bg-primary-soft text-primary",
-    active: "bg-primary-soft text-primary",
-    Pending: "bg-[#fff4e5] text-warning",
-    inactive: "bg-surface text-muted",
-    prospect: "bg-[#fff4e5] text-warning",
-  };
-
-  return (
-    <span
-      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+const statusTone: Record<PillStatus, PillTone> = {
+  Completed: "success",
+  active: "success",
+  Pending: "warning",
+  inactive: "muted",
+  prospect: "warning",
+};
 
 /** "—" when the value is unknown or the role cannot read that module. */
 function fmt(value: number | null | undefined) {
@@ -295,29 +287,14 @@ export function DashboardHome() {
       {/* A. KPI cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map((kpi) => (
-          <article
+          <StatCard
             key={kpi.label}
-            className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]"
-          >
-            <p className="text-sm text-muted">{kpi.label}</p>
-            <p
-              className="mt-1 text-3xl font-bold tracking-tight text-navy"
-              title={"title" in kpi ? kpi.title : undefined}
-            >
-              {kpi.value}
-            </p>
-            <p
-              className={`mt-2 text-xs font-medium ${
-                kpi.tone === "success"
-                  ? "text-primary"
-                  : kpi.tone === "warning"
-                    ? "text-warning"
-                    : "text-muted"
-              }`}
-            >
-              {kpi.hint}
-            </p>
-          </article>
+            label={kpi.label}
+            value={kpi.value}
+            hint={kpi.hint}
+            tone={kpi.tone}
+            title={"title" in kpi ? kpi.title : undefined}
+          />
         ))}
       </div>
       <p className="text-xs text-muted">
@@ -404,7 +381,9 @@ export function DashboardHome() {
                       {client.industry ?? "—"}
                     </td>
                     <td className="px-5 py-4">
-                      <StatusPill status={client.status} />
+                      <Pill tone={statusTone[client.status]}>
+                        {client.status}
+                      </Pill>
                     </td>
                     <td className="px-5 py-4">
                       <Link
@@ -694,7 +673,9 @@ export function DashboardHome() {
                         {formatWhen(item.occurredAt)}
                       </td>
                       <td className="px-5 py-4">
-                        <StatusPill status={item.status} />
+                        <Pill tone={statusTone[item.status]}>
+                          {item.status}
+                        </Pill>
                       </td>
                     </tr>
                   ))

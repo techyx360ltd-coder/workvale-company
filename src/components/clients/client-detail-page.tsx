@@ -10,6 +10,8 @@ import {
   EditClientModal,
 } from "@/components/clients/client-detail-modals";
 import { Topbar } from "@/components/dashboard/topbar";
+import { Pill, type PillTone } from "@/components/ui/pill";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   getClient,
   listClientContacts,
@@ -33,6 +35,17 @@ import type {
   ContractStatus,
 } from "@/lib/demo-clients";
 import { toast } from "@/lib/toast";
+
+const clientStatusTone: Record<ClientStatus, PillTone> = {
+  Active: "success",
+  Inactive: "muted",
+};
+
+const contractStatusTone: Record<ContractStatus, PillTone> = {
+  Active: "success",
+  "Expiring soon": "warning",
+  Ended: "muted",
+};
 
 type ClientDetailPageProps = {
   clientId: string;
@@ -189,8 +202,12 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                     <h1 className="font-sans text-2xl font-semibold tracking-normal text-navy sm:text-[1.75rem]">
                       {client.name}
                     </h1>
-                    <StatusPill status={client.status} />
-                    <ContractPill status={client.contractStatus} />
+                    <Pill tone={clientStatusTone[client.status]}>
+                      {client.status}
+                    </Pill>
+                    <Pill tone={contractStatusTone[client.contractStatus]}>
+                      {client.contractStatus}
+                    </Pill>
                   </div>
                   <p className="mt-1.5 text-sm text-muted">
                     {client.industry} · {client.city}
@@ -255,17 +272,19 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
               />
               <StatCard
                 label="Outstanding"
-                value={invoices
+                value={`${invoices[0]?.currency || "NGN"} ${invoices
                   .filter(
                     (row) =>
                       row.status === "issued" ||
                       row.status === "partially_paid" ||
                       row.status === "overdue",
                   )
-                  .reduce((sum, row) => sum + row.balanceDue, 0)}
+                  .reduce((sum, row) => sum + row.balanceDue, 0)
+                  .toLocaleString(undefined, {
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 0,
+                  })}`}
                 hint="Open invoice balance"
-                format="money"
-                currency={invoices[0]?.currency}
               />
             </div>
 
@@ -354,10 +373,10 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
                           <td className="px-5 py-3.5">
                             <div className="flex flex-wrap gap-1.5">
                               {contact.isPrimary ? (
-                                <FlagPill label="Primary" />
+                                <Pill tone="success">Primary</Pill>
                               ) : null}
                               {contact.isSupervisor ? (
-                                <FlagPill label="Supervisor" />
+                                <Pill tone="success">Supervisor</Pill>
                               ) : null}
                               {!contact.isPrimary && !contact.isSupervisor ? (
                                 <span className="text-muted">—</span>
@@ -553,43 +572,6 @@ export function ClientDetailPage({ clientId }: ClientDetailPageProps) {
   );
 }
 
-function StatusPill({ status }: { status: ClientStatus }) {
-  const styles: Record<ClientStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    Inactive: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
-
-function ContractPill({ status }: { status: ContractStatus }) {
-  const styles: Record<ContractStatus, string> = {
-    Active: "bg-primary-soft text-primary",
-    "Expiring soon": "bg-[#fff4e5] text-warning",
-    Ended: "bg-surface text-muted",
-  };
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
-
-function FlagPill({ label }: { label: string }) {
-  return (
-    <span className="inline-flex rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary">
-      {label}
-    </span>
-  );
-}
-
 function DetailTile({
   label,
   value,
@@ -614,36 +596,5 @@ function DetailTile({
         {value}
       </dd>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  format,
-  currency,
-}: {
-  label: string;
-  value: number;
-  hint: string;
-  format?: "money";
-  currency?: string;
-}) {
-  const display =
-    format === "money"
-      ? `${currency || "NGN"} ${value.toLocaleString(undefined, {
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
-        })}`
-      : value.toLocaleString();
-  return (
-    <article className="rounded-2xl border border-border bg-white p-5 shadow-[0_8px_24px_rgba(5,28,61,0.04)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-navy">
-        {display}
-      </p>
-      <p className="mt-2 text-xs font-medium text-muted">{hint}</p>
-    </article>
   );
 }

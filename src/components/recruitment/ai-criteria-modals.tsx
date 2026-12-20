@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { Modal } from "@/components/ui/modal";
 import {
   getCompanyAiCriteria,
   getVacancyAiCriteria,
@@ -15,59 +16,6 @@ import {
   type ApiVacancySignalOverride,
 } from "@/lib/api";
 import { toast } from "@/lib/toast";
-
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-  wide,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        className="absolute inset-0 bg-navy/40 animate-fade-in"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div
-        className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(5,28,61,0.2)] animate-soft-scale ${
-          wide ? "max-w-3xl" : "max-w-2xl"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
-          <div>
-            <h3 className="text-lg font-semibold text-navy">{title}</h3>
-            <p className="mt-1 text-sm text-muted">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-navy"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function keywordsToText(values: string[]) {
   return values.join(", ");
@@ -276,10 +224,10 @@ export function CompanyCriteriaModal({
   }
 
   return (
-    <ModalShell
-      wide
+    <Modal
+      size="xl"
       title="Company scoring criteria"
-      subtitle="Defaults for every vacancy. Each vacancy can still override individual signals."
+      description="Defaults for every vacancy. Each vacancy can still override individual signals."
       onClose={onClose}
     >
       {loading || !criteria ? (
@@ -340,7 +288,7 @@ export function CompanyCriteriaModal({
           </div>
         </div>
       )}
-    </ModalShell>
+    </Modal>
   );
 }
 
@@ -456,10 +404,10 @@ export function VacancyCriteriaModal({
   }
 
   return (
-    <ModalShell
-      wide
+    <Modal
+      size="xl"
       title="Vacancy scoring criteria"
-      subtitle={
+      description={
         title
           ? `Overrides for ${title}. Inherit uses the company default for that signal.`
           : "Per-vacancy overrides on top of company defaults."
@@ -532,6 +480,6 @@ export function VacancyCriteriaModal({
           </div>
         </div>
       )}
-    </ModalShell>
+    </Modal>
   );
 }
