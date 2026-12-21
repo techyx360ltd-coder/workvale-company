@@ -78,6 +78,11 @@ export function refreshSession(): Promise<boolean> {
       withAppHeaders({ method: "POST", body: "{}" }),
     )
       .then(async (response) => {
+        if (response.status === 409) {
+          // Another tab rotated the token; its new cookies are already landing.
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          return true;
+        }
         if (!response.ok) {
           const data = (await response.json().catch(() => null)) as
             | ApiErrorBody
