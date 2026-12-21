@@ -63,41 +63,78 @@ export function withAppHeaders(init: RequestInit = {}): RequestInit {
   return { ...init, headers, credentials: "include" };
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+/**
+ * `expired` means the API rejected the refresh token, so the user must sign in
+ * again. `unavailable` means the API could not be reached or answered with a
+ * server error, which is not a reason to sign anyone out.
+ */
+export type RefreshOutcome = "ok" | "expired" | "unavailable";
+
+const REFRESH_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 /** Set when the API ended the session for inactivity. */
 let sessionEndedForIdle = false;
 
-/**
- * Swaps the refresh cookie for a new access cookie. Concurrent callers share
- * one request, because refresh tokens are single-use.
- */
-export function refreshSession(): Promise<boolean> {
-  if (!refreshInFlight) {
-    refreshInFlight = fetch(
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function attemptRefresh(): Promise<RefreshOutcome> {
+  let response: Response;
+  try {
+    response = await fetch(
       `${API_BASE}/auth/refresh`,
       withAppHeaders({ method: "POST", body: "{}" }),
-    )
-      .then(async (response) => {
-        if (response.status === 409) {
-          // Another tab rotated the token; its new cookies are already landing.
-          await new Promise((resolve) => setTimeout(resolve, 600));
-          return true;
-        }
-        if (!response.ok) {
-          const data = (await response.json().catch(() => null)) as
-            | ApiErrorBody
-            | null;
-          sessionEndedForIdle = /inactivity/i.test(readErrorMessage(data, ""));
-        }
-        return response.ok;
-      })
-      .catch(() => false)
-      .finally(() => {
-        refreshInFlight = null;
-      });
+    );
+  } catch {
+    return "unavailable";
+  }
+  if (response.ok) return "ok";
+  if (response.status === 409) {
+    // Another tab rotated the token; its new cookies are already landing.
+    await wait(600);
+    return "ok";
+  }
+  if (response.status === 401 || response.status === 403) {
+    const data = (await response.json().catch(() => null)) as
+      | ApiErrorBody
+      | null;
+    sessionEndedForIdle = /inactivity/i.test(readErrorMessage(data, ""));
+    return "expired";
+  }
+  return "unavailable";
+}
+
+/**
+ * Swaps the refresh cookie for a new access cookie. Concurrent callers share
+ * one request, because refresh tokens are single-use. Network errors, 429s and
+ * 5xx responses (for example while the API restarts during a deploy) are
+ * retried with backoff instead of ending the session.
+ */
+export function refreshSessionOutcome(): Promise<RefreshOutcome> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      let outcome = await attemptRefresh();
+      for (const delay of REFRESH_RETRY_DELAYS_MS) {
+        if (outcome !== "unavailable") break;
+        await wait(delay);
+        outcome = await attemptRefresh();
+      }
+      return outcome;
+    })().finally(() => {
+      refreshInFlight = null;
+    });
   }
   return refreshInFlight;
 }
+
+export async function refreshSession(): Promise<boolean> {
+  return (await refreshSessionOutcome()) === "ok";
+}
+
+const SERVER_UNAVAILABLE_MESSAGE =
+  "Can't reach the server right now. Check your connection and try again.";
 
 function redirectToLogin() {
   if (typeof window === "undefined") return;
@@ -125,7 +162,13 @@ export async function pingActivity() {
 export async function sessionFetch(path: string, init: RequestInit = {}) {
   const url = `${API_BASE}${path}`;
   let response = await fetch(url, withAppHeaders(init));
-  if (response.status === 401 && (await refreshSession())) {
+  if (response.status !== 401) return response;
+
+  const outcome = await refreshSessionOutcome();
+  if (outcome === "unavailable") {
+    throw new ApiError(SERVER_UNAVAILABLE_MESSAGE, 503);
+  }
+  if (outcome === "ok") {
     response = await fetch(url, withAppHeaders(init));
   }
   if (response.status === 401) {

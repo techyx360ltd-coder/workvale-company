@@ -1573,17 +1573,17 @@ export function MessagesPage() {
                                     </span>
                                   ) : null}
                                 </span>
-                                <span className="shrink-0 text-[11px] text-muted">
+                                <span className="shrink-0 text-[10px] font-medium text-muted/80">
                                   {conversation.lastMessageAt}
                                 </span>
                               </span>
-                              <span className="mt-0.5 block truncate text-xs text-muted">
+                              <span className="mt-0.5 block truncate text-[11px] text-muted/80">
                                 {meta.subtitle}
                                 {conversation.kind === "group"
                                   ? " · Group"
                                   : ""}
                               </span>
-                              <span className="mt-1 block truncate text-sm text-muted">
+                              <span className="mt-1 block truncate text-xs text-muted">
                                 {conversation.lastMessage}
                               </span>
                             </span>
@@ -2267,15 +2267,15 @@ export function MessagesPage() {
                                   </>
                                 )}
                                 <div
-                                  className={`mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] ${
+                                  className={`mt-1 flex flex-wrap items-center gap-1 text-[10px] leading-none ${
                                     mine
-                                      ? "justify-end text-white/80"
-                                      : "text-muted"
+                                      ? "justify-end text-white/70"
+                                      : "text-muted/80"
                                   }`}
                                 >
                                   {message.pinnedAt && !isDeleted ? (
                                     <span
-                                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                      className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
                                         mine
                                           ? "bg-white/20 text-white"
                                           : "bg-primary-soft text-primary"
@@ -2296,7 +2296,7 @@ export function MessagesPage() {
                                       readByNames.length > 0 ? (
                                         <span
                                           title={`Seen by ${readByNames.join(", ")}`}
-                                          className="text-[10px] text-white/85"
+                                          className="text-[9px] text-white/75"
                                         >
                                           Seen by{" "}
                                           {readByNames.length <= 2
@@ -2316,10 +2316,10 @@ export function MessagesPage() {
                                         className={
                                           isRead
                                             ? "inline-flex items-center rounded-full bg-white/95 px-1 py-0.5 text-[#2563eb]"
-                                            : "inline-flex items-center text-white/75"
+                                            : "inline-flex items-center text-white/70"
                                         }
                                       >
-                                        <DoubleTickIcon className="h-3.5 w-3.5" />
+                                        <DoubleTickIcon className="h-3 w-3" />
                                       </span>
                                     </>
                                   ) : null}
@@ -2588,7 +2588,7 @@ export function MessagesPage() {
                         </svg>
                       </button>
                     </div>
-                    <p className="mt-2 text-xs text-muted">
+                    <p className="mt-1.5 text-[11px] text-muted/80">
                       Messages stay inside your company. Only invited members
                       with access can participate.
                     </p>
