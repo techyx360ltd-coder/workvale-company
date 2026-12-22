@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { SearchIcon } from "@/components/dashboard/nav-icons";
 import { useDashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Topbar } from "@/components/dashboard/topbar";
@@ -60,6 +61,16 @@ export function NotificationsPage() {
   const [search, setSearch] = useState("");
   const [priority, setPriority] = useState<PriorityFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileDetailOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileDetailOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileDetailOpen]);
 
   const loadInbox = useCallback(async () => {
     setLoading(true);
@@ -180,7 +191,7 @@ export function NotificationsPage() {
             />
           ) : (
             <div className="grid min-h-[28rem] lg:grid-cols-[minmax(0,22rem)_1fr]">
-              <aside className="border-b border-border lg:border-r lg:border-b-0">
+              <aside className="lg:border-r lg:border-border">
                 <ul className="divide-y divide-border">
                   {filtered.map((item) => {
                     const active = selected?.id === item.id;
@@ -188,17 +199,20 @@ export function NotificationsPage() {
                       <li key={item.id}>
                         <button
                           type="button"
-                          onClick={() => setSelectedId(item.id)}
+                          onClick={() => {
+                            setSelectedId(item.id);
+                            setMobileDetailOpen(true);
+                          }}
                           className={`w-full px-5 py-4 text-left transition ${
                             active
-                              ? "bg-primary/5"
+                              ? "lg:bg-primary/5"
                               : "hover:bg-surface"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-3">
                             <p
                               className={`text-sm font-semibold ${
-                                active ? "text-primary" : "text-navy"
+                                active ? "text-navy lg:text-primary" : "text-navy"
                               }`}
                             >
                               {item.title}
@@ -218,7 +232,7 @@ export function NotificationsPage() {
                 </ul>
               </aside>
 
-              <article className="px-5 py-5 sm:px-6 sm:py-6">
+              <article className="hidden px-5 py-5 sm:px-6 sm:py-6 lg:block">
                 {selected ? (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center gap-2">
@@ -265,6 +279,79 @@ export function NotificationsPage() {
           )}
         </section>
       </div>
+
+      {mobileDetailOpen && selected && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={selected.title}
+              className="fixed inset-0 z-50 flex flex-col bg-white lg:hidden"
+            >
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <PriorityPill priority={selected.priority} />
+                  <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
+                    {formatChannel(selected.channel)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileDetailOpen(false)}
+                  aria-label="Close notification"
+                  title="Close"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface text-muted transition hover:bg-border/60 hover:text-navy"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
+                <div>
+                  <h2 className="text-xl font-semibold text-navy">
+                    {selected.title}
+                  </h2>
+                  <p className="mt-1 text-sm text-muted">{selected.summary}</p>
+                </div>
+                <p className="rounded-xl bg-surface px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap text-navy">
+                  {selected.body}
+                </p>
+                <dl className="grid gap-3 text-sm">
+                  <div>
+                    <dt className="text-muted">Published</dt>
+                    <dd className="mt-1 font-medium text-navy">
+                      {formatDateTime(selected.publishAt)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Expires</dt>
+                    <dd className="mt-1 font-medium text-navy">
+                      {formatDateTime(selected.expiresAt)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">From</dt>
+                    <dd className="mt-1 font-medium text-navy">
+                      {selected.authorName ?? "Workvale"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

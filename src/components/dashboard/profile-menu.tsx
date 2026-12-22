@@ -5,11 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import { logoutRequest } from "@/lib/api";
-import {
-  displayName,
-  initialsOf,
-  roleLabel,
-} from "@/lib/company-session";
+import { displayName, initialsOf } from "@/lib/company-session";
 
 export function ProfileMenu() {
   const router = useRouter();
@@ -19,7 +15,6 @@ export function ProfileMenu() {
   const name = session ? displayName(session.user) : "User";
   const initials = initialsOf(name);
   const avatarUrl = session?.user.avatarUrl ?? null;
-  const role = roleLabel(session?.user.roles);
   const email = session?.user.email ?? "";
 
   useEffect(() => {
@@ -54,29 +49,22 @@ export function ProfileMenu() {
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-2 rounded-xl border border-border bg-white py-1.5 pr-3 pl-1.5 transition hover:bg-surface"
+        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy text-xs font-bold text-white ring-2 ring-transparent transition hover:ring-border focus-visible:ring-primary/40 focus-visible:outline-none"
         aria-label="Account menu"
         aria-expanded={open}
         aria-haspopup="menu"
+        title={name}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy text-[11px] font-bold text-white">
-          {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- external Cloudinary URL
-            <img
-              src={avatarUrl}
-              alt={name}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            initials
-          )}
-        </span>
-        <span className="hidden text-left sm:block">
-          <span className="block text-xs font-semibold text-navy">
-            {name}
-          </span>
-          <span className="block text-[11px] text-muted">{role}</span>
-        </span>
+        {avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- external Cloudinary URL
+          <img
+            src={avatarUrl}
+            alt={name}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          initials
+        )}
       </button>
 
       {open ? (

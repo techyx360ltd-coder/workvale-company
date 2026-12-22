@@ -1,4 +1,5 @@
-import { apiFetch } from "./client";
+import { apiFetch, readErrorMessage, sessionFetch } from "./client";
+import type { ApiErrorBody } from "./client";
 
 export type ApiVacancyStatus =
   | "draft"
@@ -58,6 +59,16 @@ export type ApiPipelineCandidate = {
   lastActivityLabel: string;
   score: number | null;
   notes: string;
+  email: string | null;
+  phone: string | null;
+  coverLetter: string;
+  cv: {
+    fileName: string | null;
+    mimeType: string | null;
+    fileSize: number | null;
+  } | null;
+  /** Only on stage updates: whether the candidate was emailed. */
+  candidateNotified?: boolean;
 };
 
 export type ApiCandidateSummary = {
@@ -216,6 +227,8 @@ export async function getCandidate(id: string) {
 export async function createCandidate(payload: {
   vacancyId: string;
   candidateName: string;
+  email?: string | null;
+  phone?: string | null;
   stage?: ApiPipelineStage;
   source?: string;
   score?: number | null;
@@ -232,7 +245,11 @@ export async function updateCandidate(
   id: string,
   payload: {
     candidateName?: string;
+    email?: string | null;
+    phone?: string | null;
     stage?: ApiPipelineStage;
+    /** Email the candidate about the new stage. */
+    notifyCandidate?: boolean;
     source?: string;
     score?: number | null;
     notes?: string;
@@ -253,9 +270,46 @@ export async function deleteCandidate(id: string) {
   );
 }
 
+export async function downloadCandidateCv(id: string, fileName: string) {
+  const response = await sessionFetch(`/candidates/${id}/cv`, {
+    method: "GET",
+  });
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new Error(readErrorMessage(data, "Unable to download CV."));
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export type ApiCareersLink = {
+  slug: string;
+  /** Company careers page; a role's link is `${url}/${vacancyId}`. */
+  url: string;
+  /** False while the company or its recruitment module is inactive. */
+  live: boolean;
+};
+
+export async function getCareersLink() {
+  return apiFetch<ApiCareersLink>(
+    "/vacancies/careers-link",
+    { method: "GET" },
+    "Unable to load careers page link.",
+  );
+}
+
 export async function createPipelineCandidate(payload: {
   vacancyId: string;
   candidateName: string;
+  email?: string | null;
+  phone?: string | null;
   stage?: ApiPipelineStage;
   source?: string;
   score?: number | null;
@@ -272,6 +326,7 @@ export async function updatePipelineCandidate(
   id: string,
   payload: {
     stage?: ApiPipelineStage;
+    notifyCandidate?: boolean;
     source?: string;
     score?: number | null;
     notes?: string;

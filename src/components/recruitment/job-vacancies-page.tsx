@@ -10,6 +10,7 @@ import { CustomSelect } from "@/components/ui/custom-select";
 import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
 import { Pill, type PillTone } from "@/components/ui/pill";
+import { RichTextContent } from "@/components/ui/rich-text-editor";
 import {
   RowActionsMenu,
   type RowActionItem,
@@ -17,13 +18,17 @@ import {
 import { StatCard } from "@/components/ui/stat-card";
 import { TablePagination } from "@/components/ui/table-pagination";
 import {
-  createPipelineCandidate,
   getVacancySummary,
   listVacanciesApi,
   listVacancyPipeline,
   updatePipelineCandidate,
   type ApiVacancySummary,
 } from "@/lib/api";
+import { getCareersLink, type ApiCareersLink } from "@/lib/api/recruitment";
+import {
+  StageChangeDialog,
+  type StageChangeRequest,
+} from "./stage-change-dialog";
 import {
   pipelineStageOptions,
   vacancyEmploymentOptions,
@@ -106,7 +111,35 @@ export function JobVacanciesPage() {
     inPipeline: 0,
     hired: 0,
   });
-  const [composeCandidate, setComposeCandidate] = useState(false);
+  const [stageChange, setStageChange] = useState<
+    (StageChangeRequest & { row: PipelineCandidate }) | null
+  >(null);
+  const [stageBusy, setStageBusy] = useState(false);
+  const [careersLink, setCareersLink] = useState<ApiCareersLink | null>(null);
+
+  useEffect(() => {
+    getCareersLink()
+      .then(setCareersLink)
+      .catch(() => undefined);
+  }, []);
+
+  async function copyLink(url: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(
+        `${label} copied`,
+        careersLink?.live === false
+          ? "Heads up: the careers page goes live once recruitment is active on your plan."
+          : url,
+      );
+    } catch {
+      toast.error("Unable to copy", url);
+    }
+  }
+
+  function acceptsApplications(row: JobVacancy) {
+    return row.status === "Open" || row.status === "Interviewing";
+  }
 
   async function refresh() {
     const [vacancyRes, pipelineRes, summary] = await Promise.all([
@@ -222,16 +255,30 @@ export function JobVacanciesPage() {
     pageSize,
   ]);
 
-  async function advanceCandidate(row: PipelineCandidate) {
+  function advanceCandidate(row: PipelineCandidate) {
     const next = nextPipelineStage(row.stage);
     if (!next) {
       toast.info("Already final", `${row.candidateName} is ${row.stage}.`);
       return;
     }
+    setStageChange({
+      row,
+      candidateName: row.candidateName,
+      email: row.email,
+      toStage: next,
+    });
+  }
+
+  async function applyStageChange(notifyCandidate: boolean) {
+    if (!stageChange) return;
+    const { row, toStage: next } = stageChange;
+    setStageBusy(true);
     try {
       const updated = await updatePipelineCandidate(row.id, {
         stage: toApiPipelineStage(next),
+        notifyCandidate,
       });
+      setStageChange(null);
       setPipeline((current) =>
         current.map((item) =>
           item.id === row.id ? mapPipelineCandidate(updated) : item,
@@ -244,90 +291,46 @@ export function JobVacanciesPage() {
       setStats(summary);
       const vacancyRes = await listVacanciesApi();
       setVacancies(vacancyRes.items.map(mapVacancy));
-      toast.success("Stage updated", `${row.candidateName} is now ${next}.`);
+      toast.success(
+        "Stage updated",
+        updated.candidateNotified
+          ? `${row.candidateName} is now ${next} and was notified by email.`
+          : `${row.candidateName} is now ${next}.`,
+      );
     } catch (error) {
       toast.error(
         "Unable to update stage",
         error instanceof Error ? error.message : "Please try again.",
       );
+    } finally {
+      setStageBusy(false);
     }
-  }
-
-  function exportCsv() {
-    let header: string[] = [];
-    let lines: string[] = [];
-    if (tab === "vacancies") {
-      header = [
-        "Reference",
-        "Title",
-        "Client",
-        "Location",
-        "Type",
-        "Openings",
-        "Filled",
-        "Applicants",
-        "Status",
-        "Recruiter",
-      ];
-      lines = filteredVacancies.map((row) =>
-        [
-          row.reference,
-          row.title,
-          row.clientCompany ?? "Internal",
-          row.workLocation,
-          row.employmentType,
-          String(row.openings),
-          String(row.filled),
-          String(row.applicants),
-          row.status,
-          row.recruiter,
-        ]
-          .map(csvCell)
-          .join(","),
-      );
-    } else {
-      header = [
-        "Candidate",
-        "Vacancy",
-        "Client",
-        "Stage",
-        "Source",
-        "Score",
-        "Last activity",
-      ];
-      lines = filteredPipeline.map((row) =>
-        [
-          row.candidateName,
-          row.vacancyTitle,
-          row.clientCompany ?? "Internal",
-          row.stage,
-          row.source,
-          row.score != null ? String(row.score) : "",
-          row.lastActivityLabel,
-        ]
-          .map(csvCell)
-          .join(","),
-      );
-    }
-    const blob = new Blob([[header.join(","), ...lines].join("\n")], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `job-${tab}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    toast.success("Export ready", "Your CSV download has started.");
   }
 
   function vacancyActions(row: JobVacancy): RowActionItem[] {
+    const jobUrl =
+      careersLink && acceptsApplications(row)
+        ? `${careersLink.url}/${row.id}`
+        : null;
+    const shareItems: RowActionItem[] = jobUrl
+      ? [
+          {
+            label: "Copy job link",
+            separatorBefore: true,
+            onClick: () => void copyLink(jobUrl, "Job link"),
+          },
+          {
+            label: "View on careers page",
+            onClick: () => window.open(jobUrl, "_blank", "noopener,noreferrer"),
+          },
+        ]
+      : [];
     return [
       { label: "View details", onClick: () => setDetailVacancy(row) },
+      ...shareItems,
       {
         label: "View pipeline",
+        separatorBefore: shareItems.length > 0,
         onClick: () => {
           setTab("pipeline");
           setSearch(row.title);
@@ -363,15 +366,13 @@ export function JobVacanciesPage() {
         label: "View candidate",
         onClick: () =>
           router.push(
-            `/candidates?vacancy=${encodeURIComponent(row.vacancyId)}`,
+            `/candidates?vacancy=${encodeURIComponent(row.vacancyId)}&candidate=${encodeURIComponent(row.id)}`,
           ),
       },
       {
         label: "Advance stage",
         separatorBefore: true,
-        onClick: () => {
-          void advanceCandidate(row);
-        },
+        onClick: () => advanceCandidate(row),
       },
     ];
   }
@@ -394,32 +395,31 @@ export function JobVacanciesPage() {
             </p>
           </div>
           <div className="flex shrink-0 flex-nowrap items-center gap-2 overflow-x-auto">
-            <Link
-              href="/candidates"
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              Candidates
-            </Link>
-            <button
-              type="button"
-              onClick={() => setComposeCandidate(true)}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
-            >
-              Add candidate
-            </button>
+            {careersLink ? (
+              <>
+                <a
+                  href={careersLink.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-navy hover:bg-surface"
+                >
+                  Careers page
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void copyLink(careersLink.url, "Careers link")}
+                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-navy hover:bg-surface"
+                >
+                  Copy careers link
+                </button>
+              </>
+            ) : null}
             <Link
               href="/job-vacancies/new"
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-navy hover:bg-surface"
+              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-white hover:bg-primary-hover"
             >
               New vacancy
             </Link>
-            <button
-              type="button"
-              onClick={exportCsv}
-              className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
-            >
-              Export
-            </button>
           </div>
         </div>
 
@@ -600,30 +600,20 @@ export function JobVacanciesPage() {
         <PipelineDetailModal
           record={detailCandidate}
           onClose={() => setDetailCandidate(null)}
-          onAdvance={() => {
-            void advanceCandidate(detailCandidate);
-          }}
+          onAdvance={() => advanceCandidate(detailCandidate)}
         />
       ) : null}
-      {composeCandidate ? (
-        <AddCandidateModal
-          vacancies={vacancies}
-          onClose={() => setComposeCandidate(false)}
-          onCreated={async () => {
-            setComposeCandidate(false);
-            await refresh();
-          }}
+      {stageChange ? (
+        <StageChangeDialog
+          key={`${stageChange.row.id}-${stageChange.toStage}`}
+          request={stageChange}
+          busy={stageBusy}
+          onConfirm={(notify) => void applyStageChange(notify)}
+          onCancel={() => setStageChange(null)}
         />
       ) : null}
     </>
   );
-}
-
-function csvCell(value: string) {
-  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-    return `"${value.replaceAll('"', '""')}"`;
-  }
-  return value;
 }
 
 function EmptyList({ message }: { message: string }) {
@@ -850,8 +840,22 @@ function VacancyDetailModal({
         <DetailTile label="Posted" value={record.postedLabel} />
         <DetailTile label="Close" value={record.closeLabel} />
         <DetailTile label="Salary" value={record.salaryRange} />
-        <DetailTile label="Summary" value={record.summary} multiline />
-        <DetailTile label="Requirements" value={record.requirements} multiline />
+        {record.summary ? (
+          <div className="rounded-xl border border-border bg-surface/60 px-3.5 py-2.5 sm:col-span-2">
+            <dt className="text-xs font-medium text-muted">Summary</dt>
+            <dd className="mt-1">
+              <RichTextContent value={record.summary} />
+            </dd>
+          </div>
+        ) : null}
+        {record.requirements ? (
+          <div className="rounded-xl border border-border bg-surface/60 px-3.5 py-2.5 sm:col-span-2">
+            <dt className="text-xs font-medium text-muted">Requirements</dt>
+            <dd className="mt-1">
+              <RichTextContent value={record.requirements} />
+            </dd>
+          </div>
+        ) : null}
       </dl>
       <div className="mt-6 flex flex-col gap-2">
         <button
@@ -948,104 +952,5 @@ function DetailTile({
         {value}
       </dd>
     </div>
-  );
-}
-
-function AddCandidateModal({
-  vacancies,
-  onClose,
-  onCreated,
-}: {
-  vacancies: JobVacancy[];
-  onClose: () => void;
-  onCreated: () => Promise<void>;
-}) {
-  const [vacancyId, setVacancyId] = useState(vacancies[0]?.id ?? "");
-  const [candidateName, setCandidateName] = useState("");
-  const [source, setSource] = useState("Direct");
-  const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  async function submit() {
-    if (!vacancyId || candidateName.trim().length < 2) {
-      toast.error("Missing details", "Choose a vacancy and enter a candidate name.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await createPipelineCandidate({
-        vacancyId,
-        candidateName: candidateName.trim(),
-        source: source.trim() || "Direct",
-        notes: notes.trim() || undefined,
-      });
-      toast.success("Candidate added", "They now appear in the pipeline.");
-      await onCreated();
-    } catch (error) {
-      toast.error(
-        "Unable to add candidate",
-        error instanceof Error ? error.message : "Please try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal
-      size="lg"
-      title="Add candidate"
-      description="Attach someone to a vacancy pipeline."
-      onClose={onClose}
-    >
-      <div className="space-y-3">
-        <label className="block text-sm font-medium text-navy">
-          Vacancy
-          <select
-            className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-navy"
-            value={vacancyId}
-            onChange={(event) => setVacancyId(event.target.value)}
-          >
-            {vacancies.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.title} · {row.reference}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm font-medium text-navy">
-          Candidate name
-          <input
-            className="mt-1 h-11 w-full rounded-xl border border-border px-3 text-sm text-navy"
-            value={candidateName}
-            onChange={(event) => setCandidateName(event.target.value)}
-          />
-        </label>
-        <label className="block text-sm font-medium text-navy">
-          Source
-          <input
-            className="mt-1 h-11 w-full rounded-xl border border-border px-3 text-sm text-navy"
-            value={source}
-            onChange={(event) => setSource(event.target.value)}
-          />
-        </label>
-        <label className="block text-sm font-medium text-navy">
-          Notes
-          <textarea
-            className="mt-1 min-h-[80px] w-full rounded-xl border border-border px-3 py-2 text-sm text-navy"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          disabled={saving || vacancies.length === 0}
-          onClick={() => void submit()}
-          className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-        >
-          Add to pipeline
-        </button>
-      </div>
-    </Modal>
   );
 }

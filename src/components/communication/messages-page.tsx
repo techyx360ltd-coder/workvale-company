@@ -1442,25 +1442,23 @@ export function MessagesPage() {
       >
         <div
           className={`${
-            mobileThreadOpen ? "hidden lg:flex" : "flex"
-          } flex-col gap-4 sm:flex-row sm:items-start sm:justify-between`}
+            mobileThreadOpen ? "hidden lg:grid" : "grid"
+          } grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 sm:items-start sm:gap-x-4`}
         >
-          <div className="max-w-3xl">
-            <h1 className="font-sans text-2xl font-semibold tracking-normal text-navy sm:text-[1.75rem]">
-              Messages
-            </h1>
-            <p className="mt-1.5 text-sm text-muted sm:text-base">
-              Internal conversations with invited staff and members of your
-              company workspace.
-            </p>
-          </div>
+          <h1 className="font-sans text-2xl font-semibold tracking-normal text-navy sm:text-[1.75rem]">
+            Messages
+          </h1>
           <button
             type="button"
             onClick={() => setComposeOpen(true)}
-            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+            className="shrink-0 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary-hover sm:row-span-2 sm:px-4 sm:py-2.5 sm:text-sm"
           >
             + New message
           </button>
+          <p className="col-span-2 max-w-3xl text-sm text-muted sm:col-span-1 sm:text-base">
+            Internal conversations with invited staff and members of your
+            company workspace.
+          </p>
         </div>
 
         <section

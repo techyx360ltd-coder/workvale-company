@@ -425,9 +425,23 @@ export function GlobalSearch() {
                   <button
                     type="button"
                     onClick={close}
-                    className="shrink-0 rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-navy hover:bg-surface"
+                    aria-label="Close search"
+                    title="Close"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-muted transition hover:bg-border/60 hover:text-navy"
                   >
-                    Close
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-4 w-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden
+                    >
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
                   </button>
                 </div>
                 <div role="listbox" className="min-h-0 flex-1 overflow-y-auto">

@@ -25,6 +25,11 @@ import {
   type ApiCandidateClientFacet,
   type ApiCandidateSummary,
 } from "@/lib/api";
+import { downloadCandidateCv, getCandidate } from "@/lib/api/recruitment";
+import {
+  StageChangeDialog,
+  type StageChangeRequest,
+} from "./stage-change-dialog";
 import {
   candidateQuickTabs,
   candidateSourceOptions,
@@ -80,6 +85,7 @@ function CandidatesPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const vacancyQuery = searchParams.get("vacancy") ?? "";
+  const candidateQuery = searchParams.get("candidate") ?? "";
   const { openSidebar } = useDashboardShell();
   const [quickTab, setQuickTab] = useState<CandidateQuickTab>("all");
   const [search, setSearch] = useState("");
@@ -104,10 +110,27 @@ function CandidatesPageInner() {
   const [searchDebounced, setSearchDebounced] = useState("");
   const [detail, setDetail] = useState<PipelineCandidate | null>(null);
   const [compose, setCompose] = useState(false);
+  const [stageChange, setStageChange] = useState<
+    (StageChangeRequest & { row: PipelineCandidate }) | null
+  >(null);
+  const [stageBusy, setStageBusy] = useState(false);
 
   useEffect(() => {
     if (vacancyQuery) setVacancyFilter(vacancyQuery);
   }, [vacancyQuery]);
+
+  useEffect(() => {
+    if (!candidateQuery) return;
+    let cancelled = false;
+    getCandidate(candidateQuery)
+      .then((row) => {
+        if (!cancelled) setDetail(mapPipelineCandidate(row));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [candidateQuery]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearchDebounced(search), 300);
@@ -195,48 +218,59 @@ function CandidatesPageInner() {
     pageSize,
   ]);
 
-  async function advance(row: PipelineCandidate) {
+  function advance(row: PipelineCandidate) {
     const next = nextPipelineStage(row.stage);
     if (!next) {
       toast.info("No further stage", `${row.candidateName} is already ${row.stage}.`);
       return;
     }
+    setStageChange({ row, candidateName: row.candidateName, email: row.email, toStage: next });
+  }
+
+  function reject(row: PipelineCandidate) {
+    setStageChange({
+      row,
+      candidateName: row.candidateName,
+      email: row.email,
+      toStage: "Rejected",
+    });
+  }
+
+  async function applyStageChange(notifyCandidate: boolean) {
+    if (!stageChange) return;
+    const { row, toStage } = stageChange;
+    setStageBusy(true);
     try {
-      await updateCandidate(row.id, {
-        stage: toApiPipelineStage(next),
+      const updated = await updateCandidate(row.id, {
+        stage: toApiPipelineStage(toStage),
+        notifyCandidate,
       });
-      toast.success("Stage updated", `${row.candidateName} moved to ${next}.`);
+      toast.success(
+        toStage === "Rejected" ? "Candidate rejected" : "Stage updated",
+        updated.candidateNotified
+          ? `${row.candidateName} moved to ${toStage} and was notified by email.`
+          : `${row.candidateName} moved to ${toStage}.`,
+      );
+      setStageChange(null);
       await refresh();
       setDetail((current) =>
-        current?.id === row.id ? { ...current, stage: next } : current,
+        current?.id === row.id ? mapPipelineCandidate(updated) : current,
       );
     } catch (error) {
       toast.error(
         "Unable to update stage",
         error instanceof Error ? error.message : "Please try again.",
       );
-    }
-  }
-
-  async function reject(row: PipelineCandidate) {
-    try {
-      await updateCandidate(row.id, { stage: "rejected" });
-      toast.success("Candidate rejected", row.candidateName);
-      await refresh();
-      setDetail((current) =>
-        current?.id === row.id ? { ...current, stage: "Rejected" } : current,
-      );
-    } catch (error) {
-      toast.error(
-        "Unable to reject",
-        error instanceof Error ? error.message : "Please try again.",
-      );
+    } finally {
+      setStageBusy(false);
     }
   }
 
   function exportCsv() {
     const header = [
       "Candidate",
+      "Email",
+      "Phone",
       "Vacancy",
       "Client",
       "Stage",
@@ -247,6 +281,8 @@ function CandidatesPageInner() {
     const lines = filtered.map((row) =>
       [
         row.candidateName,
+        row.email ?? "",
+        row.phone ?? "",
         row.vacancyTitle,
         row.clientCompany ?? "Internal",
         row.stage,
@@ -273,10 +309,12 @@ function CandidatesPageInner() {
 
   async function saveDetails(
     row: PipelineCandidate,
-    payload: { source: string; score: number | null; notes: string },
+    payload: CandidateDetailsPayload,
   ) {
     try {
       const updated = await updateCandidate(row.id, {
+        email: payload.email,
+        phone: payload.phone,
         source: payload.source,
         score: payload.score,
         notes: payload.notes,
@@ -321,7 +359,7 @@ function CandidatesPageInner() {
       items.push({
         label: "Advance stage",
         separatorBefore: true,
-        onClick: () => void advance(row),
+        onClick: () => advance(row),
       });
     }
     if (row.stage !== "Rejected" && row.stage !== "Hired") {
@@ -329,7 +367,7 @@ function CandidatesPageInner() {
         label: "Reject",
         tone: "danger",
         separatorBefore: !nextPipelineStage(row.stage),
-        onClick: () => void reject(row),
+        onClick: () => reject(row),
       });
     }
     items.push({
@@ -597,11 +635,26 @@ function CandidatesPageInner() {
       {detail ? (
         <CandidateDetailModal
           record={detail}
-          onClose={() => setDetail(null)}
-          onAdvance={() => void advance(detail)}
-          onReject={() => void reject(detail)}
-          onRemove={() => void remove(detail)}
+          onClose={() => {
+            setDetail(null);
+            if (candidateQuery) {
+              const params = new URLSearchParams(searchParams.toString());
+              params.delete("candidate");
+              const query = params.toString();
+              router.replace(query ? `/candidates?${query}` : "/candidates");
+            }
+          }}
+          onAdvance={() => advance(detail)}
           onSave={(payload) => void saveDetails(detail, payload)}
+        />
+      ) : null}
+      {stageChange ? (
+        <StageChangeDialog
+          key={`${stageChange.row.id}-${stageChange.toStage}`}
+          request={stageChange}
+          busy={stageBusy}
+          onConfirm={(notify) => void applyStageChange(notify)}
+          onCancel={() => setStageChange(null)}
         />
       ) : null}
       {compose ? (
@@ -626,35 +679,40 @@ function csvCell(value: string) {
   return value;
 }
 
+type CandidateDetailsPayload = {
+  email: string | null;
+  phone: string | null;
+  source: string;
+  score: number | null;
+  notes: string;
+};
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function CandidateDetailModal({
   record,
   onClose,
   onAdvance,
-  onReject,
-  onRemove,
   onSave,
 }: {
   record: PipelineCandidate;
   onClose: () => void;
   onAdvance: () => void;
-  onReject: () => void;
-  onRemove: () => void;
-  onSave: (payload: {
-    source: string;
-    score: number | null;
-    notes: string;
-  }) => void;
+  onSave: (payload: CandidateDetailsPayload) => void;
 }) {
   const canAdvance = Boolean(nextPipelineStage(record.stage));
-  const canReject =
-    record.stage !== "Rejected" && record.stage !== "Hired";
+  const [email, setEmail] = useState(record.email ?? "");
+  const [phone, setPhone] = useState(record.phone ?? "");
   const [source, setSource] = useState(record.source);
   const [score, setScore] = useState(
     record.score != null ? String(record.score) : "",
   );
   const [notes, setNotes] = useState(record.notes);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
+    setEmail(record.email ?? "");
+    setPhone(record.phone ?? "");
     setSource(record.source);
     setScore(record.score != null ? String(record.score) : "");
     setNotes(record.notes);
@@ -667,7 +725,31 @@ function CandidateDetailModal({
       toast.error("Invalid score", "Use a number from 0 to 100, or leave blank.");
       return;
     }
-    onSave({ source, score: parsed, notes });
+    if (email.trim() && !EMAIL_PATTERN.test(email.trim())) {
+      toast.error("Invalid email", "Enter a valid email address, or leave blank.");
+      return;
+    }
+    onSave({
+      email: email.trim() || null,
+      phone: phone.trim() || null,
+      source,
+      score: parsed,
+      notes,
+    });
+  }
+
+  async function downloadCv() {
+    setDownloading(true);
+    try {
+      await downloadCandidateCv(record.id, record.cv?.fileName || "cv");
+    } catch (error) {
+      toast.error(
+        "Unable to download CV",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setDownloading(false);
+    }
   }
 
   return (
@@ -693,8 +775,59 @@ function CandidateDetailModal({
           label="Client / scope"
           value={record.clientCompany ?? "Internal"}
         />
+        {record.coverLetter ? (
+          <DetailTile label="Cover letter" value={record.coverLetter} multiline />
+        ) : null}
       </dl>
+      {record.cv ? (
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+              CV
+            </p>
+            <p className="truncate text-sm text-navy">
+              {record.cv.fileName ?? "CV"}
+              {record.cv.fileSize
+                ? ` · ${(record.cv.fileSize / 1024 / 1024).toFixed(2)} MB`
+                : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void downloadCv()}
+            disabled={downloading}
+            className="shrink-0 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-navy hover:bg-surface disabled:opacity-60"
+          >
+            {downloading ? "Downloading…" : "Download"}
+          </button>
+        </div>
+      ) : null}
       <div className="mt-4 space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold text-navy">
+              Email
+            </span>
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="h-11 w-full rounded-xl border border-border px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+              placeholder="For stage update emails"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold text-navy">
+              Phone
+            </span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              className="h-11 w-full rounded-xl border border-border px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+            />
+          </label>
+        </div>
         <CustomSelect
           label="Source"
           value={source}
@@ -747,28 +880,6 @@ function CandidateDetailModal({
             Advance to {nextPipelineStage(record.stage)}
           </button>
         ) : null}
-        {canReject ? (
-          <button
-            type="button"
-            onClick={onReject}
-            className="rounded-xl border border-danger/30 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-[#fdecee]"
-          >
-            Reject
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={onRemove}
-          className="rounded-xl border border-danger/30 px-4 py-2.5 text-sm font-semibold text-danger hover:bg-[#fdecee]"
-        >
-          Remove
-        </button>
-        <Link
-          href={`/job-vacancies/${encodeURIComponent(record.vacancyId)}/edit`}
-          className="rounded-xl border border-border px-4 py-2.5 text-center text-sm font-semibold text-navy hover:bg-surface"
-        >
-          Open vacancy
-        </Link>
       </div>
     </Modal>
   );
@@ -791,6 +902,8 @@ function AddCandidateModal({
       : (vacancies[0]?.id ?? ""),
   );
   const [candidateName, setCandidateName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [source, setSource] = useState("Direct");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -803,11 +916,17 @@ function AddCandidateModal({
       );
       return;
     }
+    if (email.trim() && !EMAIL_PATTERN.test(email.trim())) {
+      toast.error("Invalid email", "Enter a valid email address, or leave blank.");
+      return;
+    }
     setSaving(true);
     try {
       await createCandidate({
         vacancyId,
         candidateName: candidateName.trim(),
+        email: email.trim() || null,
+        phone: phone.trim() || null,
         source: source.trim() || "Direct",
         notes: notes.trim() || undefined,
       });
@@ -851,6 +970,32 @@ function AddCandidateModal({
             placeholder="Full name"
           />
         </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold text-navy">
+              Email
+            </span>
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="h-11 w-full rounded-xl border border-border px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+              placeholder="Optional, for stage updates"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold text-navy">
+              Phone
+            </span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              className="h-11 w-full rounded-xl border border-border px-3 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+              placeholder="Optional"
+            />
+          </label>
+        </div>
         <CustomSelect
           label="Source"
           value={source}

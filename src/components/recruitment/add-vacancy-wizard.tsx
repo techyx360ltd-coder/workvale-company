@@ -11,6 +11,11 @@ import {
   useState,
 } from "react";
 import {
+  FieldRichText,
+  RichTextContent,
+  isRichTextEmpty,
+} from "@/components/ui/rich-text-editor";
+import {
   FieldInput,
   FieldSelect,
   FieldTextarea,
@@ -176,7 +181,7 @@ export function AddVacancyWizard({ vacancy }: { vacancy?: JobVacancy | null }) {
       if (!form.department.trim()) {
         return "Enter a department (for example Security or Logistics).";
       }
-      if (!form.summary.trim()) {
+      if (isRichTextEmpty(form.summary)) {
         return "Add a short summary of the role.";
       }
     }
@@ -367,7 +372,7 @@ export function AddVacancyWizard({ vacancy }: { vacancy?: JobVacancy | null }) {
                     options={vacancyEmploymentOptions}
                   />
                   <div className="md:col-span-2">
-                    <FieldTextarea
+                    <FieldRichText
                       id="vacancySummary"
                       label="Summary"
                       required
@@ -377,7 +382,7 @@ export function AddVacancyWizard({ vacancy }: { vacancy?: JobVacancy | null }) {
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <FieldTextarea
+                    <FieldRichText
                       id="vacancyRequirements"
                       label="Requirements"
                       value={form.requirements}
@@ -506,11 +511,24 @@ export function AddVacancyWizard({ vacancy }: { vacancy?: JobVacancy | null }) {
                         label="Employment type"
                         value={form.employmentType}
                       />
-                      <ReviewRow label="Summary" value={form.summary} />
-                      <ReviewRow
-                        label="Requirements"
-                        value={form.requirements}
-                      />
+                      <div className="sm:col-span-2">
+                        <dt className="text-xs font-medium text-muted">
+                          Summary
+                        </dt>
+                        <dd className="mt-1">
+                          <RichTextContent value={form.summary} />
+                        </dd>
+                      </div>
+                      {!isRichTextEmpty(form.requirements) ? (
+                        <div className="sm:col-span-2">
+                          <dt className="text-xs font-medium text-muted">
+                            Requirements
+                          </dt>
+                          <dd className="mt-1">
+                            <RichTextContent value={form.requirements} />
+                          </dd>
+                        </div>
+                      ) : null}
                     </dl>
                   </div>
                   <div className="rounded-xl border border-border bg-surface/60 p-5">

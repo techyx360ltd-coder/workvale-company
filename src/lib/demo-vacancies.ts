@@ -58,6 +58,10 @@ export type PipelineCandidate = {
   lastActivityLabel: string;
   score: number | null;
   notes: string;
+  email?: string | null;
+  phone?: string | null;
+  coverLetter?: string;
+  cv?: { fileName: string | null; fileSize: number | null } | null;
 };
 
 export const vacancyTabs: { id: VacanciesTab; label: string }[] = [
@@ -91,6 +95,7 @@ export const pipelineStageOptions: PipelineStage[] = [
 
 export const candidateSourceOptions = [
   "Direct",
+  "Careers page",
   "Walk-in",
   "Job board",
   "Referral",

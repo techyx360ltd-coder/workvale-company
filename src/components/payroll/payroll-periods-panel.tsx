@@ -142,7 +142,7 @@ export function PayrollPeriodsPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Periods" value={stats.total} hint="Period run" />
         <StatCard label="Draft" value={stats.draft} hint="Period run" />
         <StatCard
@@ -787,7 +787,7 @@ function PeriodDetail({
         </section>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
           label="Included"
           value={stats.included}

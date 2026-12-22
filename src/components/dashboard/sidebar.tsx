@@ -100,7 +100,7 @@ export function Sidebar({ onNavigate }: SidebarProps) {
             priority
           />
         </Link>
-        <div className="rounded-xl border border-border bg-surface px-3 py-2.5">
+        <div className="hidden rounded-xl border border-border bg-surface px-3 py-2.5 sm:block">
           {session?.organisation?.logoUrl ? (
             <div className="flex items-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}

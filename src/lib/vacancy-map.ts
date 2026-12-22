@@ -113,6 +113,12 @@ export function mapPipelineCandidate(row: ApiPipelineCandidate): PipelineCandida
     lastActivityLabel: row.lastActivityLabel,
     score: row.score,
     notes: row.notes,
+    email: row.email ?? null,
+    phone: row.phone ?? null,
+    coverLetter: row.coverLetter ?? "",
+    cv: row.cv
+      ? { fileName: row.cv.fileName, fileSize: row.cv.fileSize }
+      : null,
   };
 }
 

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useCompanySession } from "@/components/dashboard/company-session-provider";
 import { GlobalSearch } from "@/components/dashboard/global-search";
 import { MessagesChatLink } from "@/components/dashboard/messages-chat-link";
 import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { ProfileMenu } from "@/components/dashboard/profile-menu";
 import { MenuIcon } from "@/components/dashboard/nav-icons";
 import { findHrefForBreadcrumbLabel } from "@/lib/company-nav";
+import { organisationLabel } from "@/lib/company-session";
 
 type TopbarProps = {
   breadcrumb: string;
@@ -14,6 +16,7 @@ type TopbarProps = {
 };
 
 export function Topbar({ breadcrumb, onOpenSidebar }: TopbarProps) {
+  const { session } = useCompanySession();
   const parts = breadcrumb.split(" / ").map((part) => part.trim());
 
   return (
@@ -30,9 +33,27 @@ export function Topbar({ breadcrumb, onOpenSidebar }: TopbarProps) {
               <MenuIcon className="h-4 w-4" />
             </button>
           ) : null}
+          <Link
+            href="/dashboard"
+            className="flex min-w-0 items-center sm:hidden"
+            aria-label={organisationLabel(session?.organisation ?? null)}
+          >
+            {session?.organisation?.logoUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={session.organisation.logoUrl}
+                alt={organisationLabel(session.organisation)}
+                className="max-h-8 max-w-[120px] object-contain"
+              />
+            ) : (
+              <span className="truncate text-sm font-semibold text-navy">
+                {organisationLabel(session?.organisation ?? null)}
+              </span>
+            )}
+          </Link>
           <nav
             aria-label="Breadcrumb"
-            className="min-w-0 text-sm font-medium text-muted"
+            className="hidden min-w-0 text-sm font-medium text-muted sm:block"
           >
             <ol className="flex min-w-0 flex-wrap items-center">
               {parts.map((part, index) => {
